@@ -1,0 +1,107 @@
+'use strict';
+/* MTB Zeitmessung – Zustand, Persistenz, Formatierung, Zusammenführen */
+const APP_VERSION = '0.2.0';
+const KEY = 'mtbzeit2';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ja = v => esc(JSON.stringify(v));          // sicheres Argument für onclick="f(…)"
+const p2 = n => String(n).padStart(2, '0');
+const ID_ABC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function rid(n) { let s = ''; for (const b of crypto.getRandomValues(new Uint8Array(n))) s += ID_ABC[b % 36]; return s; }
+
+function freshState() {
+  return {
+    cfg: {
+      id: rid(6), dev: 'Gerät ' + (10 + Math.floor(Math.random() * 90)), role: 'S', modeSet: false,
+      stages: ['Stage 1', 'Stage 2', 'Stage 3'], sdesc: [], stage: 0,
+      J: 0,          // Summe erkannter Systemuhr-Sprünge (ms)
+      la: 0,         // beim letzten Abgleich angewandte Latenzkorrektur (ms)
+      giver: false,  // hat schon als Zeitgeber QR gezeigt
+      wake: true, sound: true, chunk: 300, speed: 350, hideHint: false
+    },
+    riders: {},  // Startnummer -> Name
+    e: {},       // Einträge nach ID
+    clk: {},     // Geräte-ID -> { v, p: [Abgleichpunkte] }
+    names: {},   // Geräte-ID -> Gerätename
+    lat: {},     // Geräte-ID -> { v: gemessene Latenz ms, at }
+    jumps: []    // erkannte Systemuhr-Sprünge
+  };
+}
+
+let S = (() => {
+  try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.cfg && j.e) return j; } catch (e) { /* leer */ }
+  return freshState();
+})();
+(() => {
+  const d = freshState();
+  for (const k in d) if (S[k] == null) S[k] = d[k];
+  for (const k in d.cfg) if (S.cfg[k] == null) S.cfg[k] = d.cfg[k];
+  S.names[S.cfg.id] = S.cfg.dev;
+})();
+
+let saveFailed = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; }
+  catch (e) { if (!saveFailed) toast('⚠ Speichern fehlgeschlagen – Speicher voll?'); saveFailed = true; }
+}
+
+const stages = () => S.cfg.stages;
+const sd = i => S.cfg.sdesc[i] || '';
+const nm = b => S.riders[b] || '';
+const nameOf = did => S.names[did] || did || '?';
+const act = () => Object.values(S.e).filter(x => !x.void);
+const typL = t => t === 'S' ? 'Start' : 'Ziel';
+const cmpB = (a, b) => (a - b) || String(a).localeCompare(String(b));
+
+/* ---------- Formatierung ---------- */
+function fT(ms) { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${Math.floor(d.getMilliseconds() / 100)}`; }
+function fT3(ms) { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`; }
+function fD(ms) { const t = Math.floor(ms / 100), h = Math.floor(t / 36000), m = Math.floor(t / 600) % 60, s = Math.floor(t / 10) % 60; return (h ? h + ':' + p2(m) : m) + ':' + p2(s) + '.' + t % 10; }
+const fS = ms => (ms >= 0 ? '+' : '−') + (Math.abs(ms) / 1000).toFixed(3) + ' s';
+function ago(ms) {
+  const s = Math.round(ms / 1000); if (s < 60) return s + ' s';
+  const m = Math.round(s / 60); if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60); if (h < 48) return h + ' h ' + (m % 60) + ' min';
+  return Math.round(h / 24) + ' Tagen';
+}
+
+/* ---------- Übertragungsformat ---------- */
+function payload(what) {
+  const base = { k: 'mtb', v: 2, what, from: S.cfg.id, stages: S.cfg.stages, sdesc: S.cfg.sdesc, riders: S.riders, names: S.names };
+  return what === 'riders' ? base : Object.assign(base, { e: S.e, clk: S.clk });
+}
+
+/* Führt Daten eines anderen Geräts ein. Einträge per ID; höhere Version gewinnt, bei gleicher die jüngere Änderung.
+   Abgleichpunkte gehören dem jeweiligen Gerät, deshalb gewinnt dort die höhere Versionsnummer. */
+function merge(inc) {
+  if (!inc || inc.k !== 'mtb') throw new Error('Keine Daten der MTB-Zeitmessung');
+  let n = 0, u = 0, r = 0;
+  (inc.stages || []).forEach((s, i) => {
+    if (i >= S.cfg.stages.length) S.cfg.stages.push(s);
+    if (inc.sdesc && inc.sdesc[i] && !S.cfg.sdesc[i]) S.cfg.sdesc[i] = inc.sdesc[i];
+  });
+  for (const k in inc.riders || {}) {
+    const v = inc.riders[k];
+    if (!(k in S.riders)) { S.riders[k] = v; r++; }
+    else if (v && S.riders[k] !== v && (inc.what === 'riders' || !S.riders[k])) { S.riders[k] = v; r++; }
+  }
+  for (const k in inc.names || {}) if (k !== S.cfg.id) S.names[k] = inc.names[k];
+  for (const did in inc.clk || {}) {
+    if (did === S.cfg.id) continue;
+    const a = inc.clk[did], b = S.clk[did];
+    if (a && Array.isArray(a.p) && (!b || a.v > b.v)) S.clk[did] = a;
+  }
+  for (const id in inc.e || {}) {
+    const a = inc.e[id], b = S.e[id];
+    if (!a || !a.id) continue;
+    if (!b) { S.e[id] = a; n++; continue; }
+    const key = h => [h.v, h.upd, h.bib, h.t, h.stage, h.void].join('|'), m = new Map();
+    [...(b.hist || []), ...(a.hist || [])].forEach(h => m.set(key(h), h));
+    const w = (a.v > b.v || (a.v === b.v && a.upd > b.upd)) ? a : b;
+    if (w === a) u++;
+    S.e[id] = Object.assign({}, w, { hist: [...m.values()].sort((x, y) => x.v - y.v) });
+  }
+  save();
+  return { n, u, r };
+}

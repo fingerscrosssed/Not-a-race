@@ -1,0 +1,344 @@
+'use strict';
+/* MTB Zeitmessung – Oberfläche */
+let tab = 'cap', editId = null, menu = false, lastNew = '', cur = 0;
+let swArm = false, swT, dupK = '', dupT, dupM = 0, persisted = null, updReg = null, wantReload = false;
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/* Gefährliche Aktionen brauchen einen zweiten Tipp innerhalb von 4 s */
+const arm = {};
+function armed(k, msg) {
+  if (arm[k]) { clearTimeout(arm[k]); delete arm[k]; return true; }
+  arm[k] = setTimeout(() => delete arm[k], 4000);
+  toast(msg); return false;
+}
+function toast(t) {
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = t;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 2200);
+}
+
+/* ---------- Overlay (QR, Kamera, Dialoge) ---------- */
+let ovKind = null;
+function openOverlay(kind, html) {
+  stopScan(); clearTimeout(sendTimer);
+  ovKind = kind;
+  const o = $('#ov'); o.innerHTML = html; o.classList.add('on'); o.scrollTop = 0;
+  updateWake();
+}
+function closeOverlay() {
+  stopScan(); clearTimeout(sendTimer);
+  ovKind = null;
+  const o = $('#ov'); o.classList.remove('on'); o.innerHTML = '';
+  updateWake();
+}
+const dialog = html => openOverlay('dlg', `<div class="card dlg">${html}</div>`);
+
+/* ---------- Rückmeldung beim Erfassen ---------- */
+let AC = null;
+function feedback(type) {
+  const f = document.createElement('div'); f.className = 'flash ' + type;
+  document.body.appendChild(f); setTimeout(() => f.remove(), 400);
+  if (navigator.vibrate) navigator.vibrate(40);
+  if (!S.cfg.sound) return;
+  try {
+    AC ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.frequency.value = type === 'S' ? 1000 : 1400; g.gain.value = 0.15;
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.09);
+  } catch (e) { /* kein Ton */ }
+}
+
+/* ---------- Bildschirm anlassen (Erfassen-Tab und QR-Ansichten) ---------- */
+let wl = null, wlOk = null, wlBusy = false;
+async function updateWake() {
+  const want = S.cfg.wake && document.visibilityState === 'visible' && (tab === 'cap' || !!ovKind);
+  if (!wlBusy) {
+    wlBusy = true;
+    try {
+      if (want && !wl) {
+        if ('wakeLock' in navigator) { wl = await navigator.wakeLock.request('screen'); wlOk = true; wl.addEventListener('release', () => { wl = null; }); }
+        else wlOk = false;
+      } else if (!want && wl) { const w = wl; wl = null; await w.release(); }
+    } catch (e) { wlOk = false; }
+    wlBusy = false;
+  }
+  const el = $('#wk'); if (el) el.innerHTML = wakeBadge();
+}
+function wakeBadge() {
+  if (!S.cfg.wake) return '';
+  return wlOk === false ? ' · <span class="warn">⚠ Bildschirm kann ausgehen</span>' : '';
+}
+document.addEventListener('visibilitychange', updateWake);
+
+/* ---------- Erfassen ---------- */
+function record(bib) {
+  let m = takeStamp();
+  const type = S.cfg.role, st = S.cfg.stage;
+  if (bib && act().some(x => x.bib === bib && x.type === type && x.stage === st)) {
+    const k = bib + '|' + type + '|' + st;
+    if (dupK !== k) {
+      dupK = k; dupM = m; clearTimeout(dupT); dupT = setTimeout(() => dupK = '', 4000);
+      toast(`Nr. ${bib} hat schon einen ${type === 'S' ? 'Start' : 'Zieleintrag'} – nochmal tippen zum Speichern`);
+      return;
+    }
+    dupK = ''; m = dupM;   // es zählt der erste Tipp
+  }
+  const id = rid(10);
+  S.e[id] = { id, type, stage: st, bib, m, did: S.cfg.id, v: 1, upd: now(), void: false, hist: [] };
+  save(); lastNew = id; feedback(type);
+  toast(`${typL(type)} ${bib ? 'Nr. ' + bib + ' ' + nm(bib) : 'ohne Nr.'} · ${fT(T(S.e[id]))}`);
+  render();
+}
+function mutate(id, ch, note) {
+  const e = S.e[id];
+  e.hist.push({ v: e.v, upd: e.upd, bib: e.bib, t: T(e), stage: e.stage, void: e.void, by: e.ed || nameOf(e.did), note: e.note || '' });
+  Object.assign(e, ch); e.v++; e.upd = now(); e.ed = S.cfg.dev; e.note = note || '';
+  save();
+}
+const par = k => /^\d+$/.test(k) ? (+k % 2 ? ' odd' : ' even') : '';
+function pending() {
+  const c = S.cfg, d = new Set(act().filter(x => x.type === c.role && x.stage === c.stage && x.bib).map(x => x.bib));
+  return Object.keys(S.riders).filter(k => !d.has(k)).sort(cmpB);
+}
+function nav(d) { const n = pending().length; if (n) { cur = (cur + d + n) % n; render(); } }
+function front(k) { cur = Math.max(0, pending().indexOf(k)); render(); }
+function setMode(m) { S.cfg.role = m; S.cfg.modeSet = true; save(); render(); }
+function switchMode() {
+  if (!swArm) { swArm = true; clearTimeout(swT); swT = setTimeout(() => { swArm = false; render(); }, 4000); render(); return; }
+  swArm = false; clearTimeout(swT); S.cfg.role = S.cfg.role === 'S' ? 'F' : 'S'; save(); render();
+}
+function cancelE(id) { mutate(id, { void: true }, 'storniert'); toast('Storniert'); render(); }
+function keepOnly(id) {
+  const e = S.e[id]; let n = 0;
+  act().forEach(o => { if (o.id !== id && o.bib === e.bib && o.type === e.type && o.stage === e.stage) { mutate(o.id, { void: true }, 'ersetzt nach Prüfung'); n++; } });
+  toast(n + ' andere(r) storniert'); render();
+}
+function undo() {
+  const e = Object.values(S.e).filter(x => x.did === S.cfg.id && !x.void).sort((a, b) => b.m - a.m)[0];
+  if (e) { mutate(e.id, { void: true }, 'rückgängig'); toast('Rückgängig'); render(); }
+}
+
+function clockBadge() {
+  const l = lastPt();
+  if (!l) return S.cfg.giver ? 'Zeitgeber' : '<span class="warn">⚠ Uhr nicht abgeglichen</span>';
+  return l.how === 'manual' ? '<span class="warn">Uhr manuell</span>' : 'Uhr ✓ ' + esc(nameOf(l.src));
+}
+function installHint() {
+  if (isStandalone || S.cfg.hideHint) return '';
+  return `<div class="card hint"><b>Als App installieren</b> – dann läuft sie offline und die Daten sind sicher.
+    <div class="mut">${isIOS ? 'In Safari: Teilen-Symbol □↑ → „Zum Home-Bildschirm“.' : 'Im Browser-Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.'}
+    Danach nur noch über das neue Symbol öffnen.</div>
+    <button class="btn" style="margin-top:6px" onclick="S.cfg.hideHint=true;save();render()">Ausblenden</button></div>`;
+}
+
+function viewCap() {
+  const c = S.cfg, r = c.role, st = c.stage, sl = lastNew; lastNew = '';
+  if (!c.modeSet) return `${installHint()}<div class="card"><b>Was erfasst dieses Gerät?</b><div class="mut">Das lässt sich später ändern, schützt aber vor Verwechslungen.</div>
+    <div class="pick"><button style="background:var(--ac)" onclick="setMode('S')">START</button><button style="background:var(--ac2)" onclick="setMode('F')">ZIEL</button></div></div>`;
+  const P = pending(); if (cur >= P.length) cur = Math.max(0, P.length - 1);
+  const k = P[cur], lab = typL(r);
+  const cnt = {}; act().filter(x => x.type === r && x.stage === st && x.bib).forEach(x => cnt[x.bib] = (cnt[x.bib] || 0) + 1);
+  const D = act().filter(x => x.type === r && x.stage === st).sort((a, b) => T(b) - T(a));
+  const tapAttr = `onpointerdown="pd(event)" onpointercancel="downM=null"`;
+  return `${installHint()}<div class="frame ${r}"><div class="banner ${r}"><span>${r === 'S' ? 'START' : 'ZIEL'}MODUS</span><button onclick="switchMode()">${swArm ? 'Wirklich zu ' + (r === 'S' ? 'ZIEL' : 'START') + '?' : 'Modus wechseln'}</button></div>
+  <div style="padding:6px 0 0"><div class="clock" id="clk"></div><div class="sub">${esc(c.dev)} · ${clockBadge()}<span id="wk">${wakeBadge()}</span></div></div>
+  <select style="font-size:17px;font-weight:600;margin-top:6px" onchange="S.cfg.stage=+this.value;cur=0;save();render()">${stages().map((s, i) => `<option value="${i}" ${i === st ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${sd(st) ? `<div class="sdesc">${esc(sd(st))}</div>` : ''}
+  ${k != null ? `<div class="bigrow"><button class="arr" onclick="nav(-1)" ${P.length < 2 ? 'disabled' : ''}>◀</button><button class="rb bigp ${r}${par(k)}" ${tapAttr} onclick="record(${ja(k)})"><b>${esc(k)}</b><small>${esc(S.riders[k]) || '&nbsp;'}</small></button><button class="arr" onclick="nav(1)" ${P.length < 2 ? 'disabled' : ''}>▶</button></div>
+  <div class="mut" style="text-align:center">Antippen = ${lab} erfassen · ${cur + 1} von ${P.length} offen</div>
+  <div class="legend"><span class="plate odd">1</span> gelber Rahmen = ungerade Nummer · <span class="plate even">2</span> blauer Rahmen = gerade Nummer</div>
+  <h3>Noch nicht ${r === 'S' ? 'gestartet' : 'im Ziel'} · ${P.length}</h3><div class="chips">${P.map((q, i) => `<button class="chip${par(q)}${i === cur ? ' sel' : ''}" onclick="front(${ja(q)})">${esc(q)}</button>`).join('')}</div>`
+    : `<div class="card mut" style="text-align:center;margin-top:10px">${Object.keys(S.riders).length ? 'Alle Nummern erfasst ✓' : 'Noch keine Fahrer:innen – im Tab „Fahrer“ anlegen oder importieren, oder unten eine Nummer eintippen.'}</div>`}
+  <details style="margin-top:10px"><summary class="mut">Nummer nicht in der Liste?</summary><div style="display:flex;gap:8px;margin-top:8px"><input id="mb" placeholder="Nr." inputmode="numeric"><button class="btn p" ${tapAttr} onclick="record($('#mb').value.trim())">Erfassen</button><button class="btn" ${tapAttr} onclick="record('')">Ohne Nr.</button></div></details>
+  <div style="margin-top:10px"><button class="btn d" onclick="undo()">Letzten Eintrag rückgängig</button></div>
+  <h3>${lab} erfasst · ${esc(stages()[st])} · ${D.length}</h3><div class="card">${D.map(e => `<div class="row${e.id === sl ? ' slide' : ''}"><span class="plate${par(e.bib)}">${esc(e.bib) || '?'}</span><span style="flex:1;min-width:0">${esc(nm(e.bib))}${cnt[e.bib] > 1 ? ' <b class="warn">⚠ ' + cnt[e.bib] + '×</b>' : ''}</span><span class="m">${fT(T(e))}</span><button class="btn" onclick="editId=${ja(e.id)};render()">Ändern</button>${e.bib ? `<button class="btn" title="nochmal erfassen" ${tapAttr} onclick="record(${ja(e.bib)})">↻</button>` : ''}</div>`).join('') || '<span class="mut">Noch nichts.</span>'}</div></div>`;
+}
+
+/* ---------- Liste & Bearbeiten ---------- */
+function viewList() {
+  const E = Object.values(S.e).sort((a, b) => T(b) - T(a)), open = E.filter(e => !e.void && !e.bib).length, dg = {};
+  E.filter(e => !e.void && e.bib).sort((a, b) => T(a) - T(b)).forEach(e => { const k = e.bib + '|' + e.type + '|' + e.stage; (dg[k] = dg[k] || []).push(e.id); });
+  const dn = e => { const g = e.void ? null : dg[e.bib + '|' + e.type + '|' + e.stage]; return g && g.length > 1 ? [g.indexOf(e.id) + 1, g.length] : null; };
+  return `<div class="mut">${E.length} Einträge${open ? ` · <span class="warn">${open} ohne Startnummer</span>` : ''}</div><div class="card">${E.map(e => {
+    const x = dn(e);
+    return `<div class="row ${e.void ? 'void' : ''}${x ? ' dup' : ''}" onclick="editId=${ja(e.id)};render()"><span><b>${typL(e.type)}</b> ${e.bib ? 'Nr. ' + esc(e.bib) + ' ' + esc(nm(e.bib)) : '<span class="warn">?</span>'} <span class="mut">${esc(stages()[e.stage])} · ${esc(nameOf(e.did))}${e.hist.length ? ' · geändert' : ''}${e.man ? ' · Zeit von Hand' : ''}</span></span><span class="m">${fT(T(e))}</span>${x ? `<div class="dupbar" onclick="event.stopPropagation()"><b class="warn">⚠ ${x[0]}. ${typL(e.type)} von ${x[1]} – bitte prüfen: soll er den ersten ersetzen?</b><span style="display:flex;gap:6px"><button class="btn" onclick="keepOnly(${ja(e.id)})">Nur diesen behalten</button><button class="btn d" onclick="cancelE(${ja(e.id)})">Stornieren</button></span></div>` : ''}</div>`;
+  }).join('') || '<span class="mut">Keine Einträge.</span>'}</div>`;
+}
+function viewEdit() {
+  const e = S.e[editId];
+  return `<div class="card"><b>${typL(e.type)}-Eintrag bearbeiten</b>
+  <label>Startnummer</label><input id="eb" value="${esc(e.bib)}" inputmode="numeric">
+  <label>Stage</label><select id="es">${stages().map((s, i) => `<option value="${i}" ${i === e.stage ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${sd(e.stage) ? `<div class="sdesc">${esc(sd(e.stage))}</div>` : ''}
+  <label>Uhrzeit (HH:MM:SS.t)</label><input id="et" class="m" value="${fT(T(e))}">
+  <div class="mut">${e.man ? 'Zeit wurde von Hand gesetzt.' : `Erfasst auf ${esc(nameOf(e.did))}, Zeit folgt dem Uhrabgleich.`}</div>
+  <label>Notiz / Grund</label><input id="en" placeholder="z. B. Nummer vertauscht">
+  <label><input type="checkbox" id="ev" ${e.void ? 'checked' : ''} style="width:auto"> storniert</label>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn p" onclick="saveEdit()">Speichern</button><button class="btn" onclick="editId=null;render()">Abbrechen</button></div></div>
+  <h3>Verlauf (Originaldaten bleiben erhalten)</h3><div class="card"><div class="row"><span>Aktuell v${e.v} · ${esc(e.ed || nameOf(e.did))}</span><span class="m">${fT(T(e))}</span></div>
+  ${e.hist.slice().reverse().map(h => `<div class="row mut"><span>v${h.v} · Nr. ${esc(h.bib) || '–'} · ${esc(stages()[h.stage])} · ${esc(h.by)}${h.void ? ' · storniert' : ''}${h.note ? ' · ' + esc(h.note) : ''}</span><span class="m">${fT(h.t)}</span></div>`).join('') || '<span class="mut">Unverändert seit Erfassung.</span>'}</div>`;
+}
+function saveEdit() {
+  const e = S.e[editId], tv = $('#et').value.trim(), note = $('#en').value.trim();
+  const ch = { bib: $('#eb').value.trim(), stage: +$('#es').value, void: $('#ev').checked };
+  if (tv !== fT(T(e))) {
+    const m = /^(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?$/.exec(tv);
+    if (!m) { toast('Uhrzeit bitte als HH:MM:SS.t'); return; }
+    const d = new Date(T(e)); d.setHours(+m[1], +m[2], +m[3], m[4] ? Math.round(+('0.' + m[4]) * 1000) : 0);
+    ch.man = true; ch.t = d.getTime();
+  }
+  if (!ch.man && ch.bib === e.bib && ch.stage === e.stage && ch.void === e.void && !note) { editId = null; render(); return; }
+  mutate(editId, ch, note); editId = null; render();
+}
+
+/* ---------- Ergebnisse ---------- */
+function viewRes() {
+  const R = results(), H = stages();
+  return `<div class="card tw"><table><tr><th>Nr.</th>${H.map(s => `<th>${esc(s)}</th>`).join('')}<th>Gesamt</th></tr>
+  ${R.map(r => `<tr><td><b>${esc(r.b)}</b> ${esc(nm(r.b))}${r.conf ? ' <span class="warn" title="Konflikt">⚠</span>' : ''}</td>${r.per.map(d => `<td class="m">${d == null ? '–' : fD(d)}</td>`).join('')}<td class="m"><b>${r.tot == null ? '–' : fD(r.tot)}</b></td></tr>`).join('')}</table></div>
+  ${H.some((s, i) => sd(i)) ? `<div class="card">${H.map((s, i) => sd(i) ? `<div style="margin:4px 0;white-space:pre-wrap"><b>${esc(s)}:</b> ${esc(sd(i))}</div>` : '').join('')}</div>` : ''}
+  <div class="btnrow"><button class="btn p" onclick="exportResults()">Ergebnisse als CSV</button></div>
+  <div class="mut" style="margin-top:8px">⚠ = mehrfache Starts/Ziele oder Zeit ≤ 0 bei dieser Nummer – bitte in der Liste prüfen. Bis zur Prüfung zählt der jeweils letzte Eintrag.
+  Die Zeiten stimmen nur, wenn die Daten aller Geräte zusammengeführt und die Uhren abgeglichen sind.</div>`;
+}
+
+/* ---------- Uhr ---------- */
+function viewClock() {
+  const c = myClk(), l = lastPt(), dr = drift(S.cfg.id);
+  const lat = Object.entries(S.lat).filter(([, v]) => Date.now() - v.at < LAT_TTL);
+  let basis;
+  if (!l) basis = S.cfg.giver ? '<b>Dieses Gerät ist Zeitgeber.</b> Andere Geräte gleichen sich an dieses an.'
+    : '<span class="warn"><b>⚠ Noch nicht abgeglichen.</b></span> Entweder ist dieses Gerät der Zeitgeber („QR zeigen“), oder es scannt den QR-Code des Zeitgebers.';
+  else if (l.how === 'manual') basis = `<span class="warn">Manuell abgeglichen</span> vor ${ago(Date.now() - l.at)} (ungenau, ca. ±0,3 s)`;
+  else basis = `Folgt <b>${esc(nameOf(l.src))}</b> · abgeglichen vor ${ago(Date.now() - l.at)}${l.lat ? ` · Kameraverzögerung ${l.lat} ms herausgerechnet` : ' · ohne Korrektur der Kameraverzögerung'}`;
+  return `<div class="card c"><div class="clock big" id="clk2"></div><div class="sub">${esc(S.cfg.dev)} · ID ${S.cfg.id}</div></div>
+  <div class="card"><div>${basis}</div>
+    <div class="mut" style="margin-top:4px">Korrektur gegenüber Systemuhr: ${fS(offAt(S.cfg.id, mNow()) - S.cfg.J)}${dr != null ? ` · Gangabweichung ${dr.toFixed(1)} ppm (≈ ${Math.abs(dr * 3.6).toFixed(0)} ms/h)` : ''}</div>
+    ${lat.length ? `<div class="mut">Gemessene Kameraverzögerung: ${lat.map(([k, v]) => esc(nameOf(k)) + ' ' + v.v + ' ms').join(', ')}</div>` : ''}
+    <div class="btnrow"><button class="btn p" onclick="showTimeQR()">QR zeigen</button><button class="btn p" onclick="scanTime()">QR scannen</button></div></div>
+  <h3>So geht der Abgleich</h3><div class="card"><ol class="steps">
+    <li>Ein Gerät ist <b>Zeitgeber</b>, am besten ein drittes Handy der Rennleitung. Es tippt „QR zeigen“.</li>
+    <li>Jedes Erfassungsgerät tippt „QR scannen“ und hält die Kamera ca. 2 s auf den Code.</li>
+    <li><i>Genauer (optional):</i> Danach scannt der Zeitgeber den QR des anderen Geräts (misst die Kameraverzögerung), dann scannt das andere Gerät den Zeitgeber noch einmal.</li>
+    <li><b>Nach dem Rennen wiederholen.</b> Dann wird die Gangabweichung der Uhren aus allen Einträgen herausgerechnet.</li>
+  </ol><div class="mut">Während des Rennens Flugmodus einschalten. Dann verstellt das Netz die Uhr nicht.</div></div>
+  ${c.p.length ? `<h3>Abgleichpunkte dieses Geräts</h3><div class="card">${c.p.map((p, i) => `<div class="row"><span>${fT(p.at)} · ${p.how === 'manual' ? 'manuell' : esc(nameOf(p.src))}${p.lat ? ` · ${p.lat} ms Verz.` : ''}</span><span class="m">${fS(p.off - S.cfg.J)}</span><button class="btn d" onclick="if(armed('dp${i}','Nochmal tippen zum Löschen')){delPoint(${i});render()}">✕</button></div>`).join('')}</div>` : ''}
+  ${S.jumps.length ? `<h3>Erkannte Uhrsprünge</h3><div class="card">${S.jumps.map((j, i) => `<div class="row${j.undone ? ' void' : ''}"><span>${fT(j.at)} · Systemuhr ${fS(j.j)}</span>${j.undone ? '<span class="mut">zurückgenommen</span>' : `<button class="btn" onclick="if(armed('uj${i}','Nur wenn der Sprung falsch erkannt wurde! Nochmal tippen')){undoJump(${i});render()}">Ausgleich zurücknehmen</button>`}</div>`).join('')}
+    <div class="mut">Die Sprünge wurden automatisch ausgeglichen. Zurücknehmen nur, wenn sicher ist, dass die Uhr nicht verstellt wurde.</div></div>` : ''}
+  <details class="card"><summary><b>Manueller Abgleich (Notlösung)</b></summary><div class="mut">Referenzuhr (z. B. Uhr der Rennleitung) eintragen und genau beim Sekundenwechsel „Jetzt abgleichen“ tippen. Ungenau (±0,3 s).</div>
+  <label>Referenzzeit (HH:MM:SS)</label><input id="ref" class="m" placeholder="${fT(now()).slice(0, 8)}">
+  <div class="btnrow"><button class="btn p" onclick="syncManual()">Jetzt abgleichen</button></div></details>`;
+}
+function syncManual() {
+  const mm = mNow(), m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec($('#ref').value.trim());
+  if (!m) { toast('Format HH:MM:SS'); return; }
+  const d = new Date(); d.setHours(+m[1], +m[2], +m[3], 0);
+  addPoint({ m: mm, off: d.getTime() - mm, ref: 'MANUELL', src: '-', how: 'manual', lat: 0, at: Date.now() });
+  toast('Abgeglichen: ' + fS(d.getTime() - mm - S.cfg.J)); render();
+}
+
+/* ---------- Fahrer ---------- */
+function viewRiders() {
+  const R = Object.keys(S.riders).sort(cmpB);
+  return `<div class="card"><b>Import / Export</b>
+  <div class="mut">CSV- oder Textdatei, eine Zeile pro Fahrer:in, z. B. „Startnummer;Name“ oder „Nr;Vorname;Nachname“ (Kopfzeile wird erkannt). Aus Excel: „Speichern unter → CSV (Trennzeichen-getrennt)“.</div>
+  <label><input type="checkbox" id="rrep" style="width:auto"> bestehende Liste ersetzen (statt ergänzen)</label>
+  <div class="btnrow"><label class="btn p">Datei importieren<input type="file" accept=".csv,.txt,text/csv,text/plain" onchange="importRidersFile(this)" hidden></label>
+  <button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="sendData('riders')">Per QR senden</button></div></div>
+  <div class="card"><b>Fahrer:in hinzufügen</b><div style="display:flex;gap:8px;margin-top:8px"><input id="rn" placeholder="Nr." inputmode="numeric" style="width:90px"><input id="rm" placeholder="Name"><button class="btn p" onclick="addR()">+</button></div></div>
+  <details class="card"><summary><b>Liste einfügen</b></summary><div class="mut">Eine Zeile pro Fahrer:in, z. B. „12 Max Muster“ oder „12;Max Muster“ (aus Excel kopieren geht auch).</div><textarea id="rb" placeholder="12 Max Muster"></textarea><button class="btn" style="margin-top:8px" onclick="applyRiders(parseRiders($('#rb').value), $('#rrep').checked)">Übernehmen</button></details>
+  <div class="mut">${R.length} Fahrer:innen</div><div class="card">${R.map(k => `<div class="row"><span><b class="m">${esc(k)}</b> ${esc(S.riders[k])}</span><button class="btn d" onclick="delR(${ja(k)})">✕</button></div>`).join('') || '<span class="mut">Noch leer.</span>'}</div>
+  ${R.length ? `<button class="btn d" onclick="if(armed('rall','Nochmal tippen: ALLE Fahrer:innen löschen')){S.riders={};save();render()}">Alle Fahrer:innen löschen</button>` : ''}`;
+}
+function addR() {
+  const k = $('#rn').value.trim().replace(/[^\w-]/g, ''), n = $('#rm').value.trim();
+  if (!k) return; S.riders[k] = n; save(); render();
+}
+function delR(k) { delete S.riders[k]; save(); render(); }
+
+/* ---------- Stages ---------- */
+function viewStages() {
+  return `<div class="mut">Jede Stage hat einen Namen und eine Beschreibung, z. B. Länge, Höhenmeter oder Besonderheiten. Alle Geräte sollten dieselbe Stage-Reihenfolge haben (per „Fahrer & Stages senden“ verteilen).</div>${stages().map((s, i) => `<div class="card"><label>Stage ${i + 1} – Name</label><input value="${esc(s)}" onchange="S.cfg.stages[${i}]=this.value.trim()||S.cfg.stages[${i}];save()"><label>Beschreibung</label><textarea onchange="S.cfg.sdesc[${i}]=this.value.trim();save()">${esc(sd(i))}</textarea></div>`).join('')}
+  <div style="display:flex;gap:8px"><button class="btn p" onclick="addStage()">+ Stage hinzufügen</button><button class="btn d" onclick="delStage()">Letzte Stage entfernen</button></div>`;
+}
+function addStage() { S.cfg.stages.push('Stage ' + (S.cfg.stages.length + 1)); save(); render(); }
+function delStage() {
+  const n = S.cfg.stages.length - 1;
+  if (n < 1) { toast('Mindestens eine Stage nötig'); return; }
+  if (Object.values(S.e).some(e => e.stage === n)) { toast('Es gibt schon Einträge in dieser Stage'); return; }
+  S.cfg.stages.pop(); S.cfg.sdesc.length = Math.min(S.cfg.sdesc.length, S.cfg.stages.length);
+  if (S.cfg.stage >= S.cfg.stages.length) S.cfg.stage = 0;
+  save(); render();
+}
+
+/* ---------- Daten ---------- */
+function viewData() {
+  return `<h3>Übertragen ohne Netz (QR)</h3><div class="card">
+  <div class="mut">Ein Gerät sendet, das andere empfängt mit der Kamera. Einträge werden per ID zusammengeführt, nichts wird doppelt. Tipp: <b>nach dem Rennen zuerst die Uhren abgleichen, dann die Daten übertragen.</b></div>
+  <div class="btnrow"><button class="btn p" onclick="sendData('all')">Alle Daten senden</button><button class="btn" onclick="sendData('riders')">Nur Fahrer & Stages senden</button></div>
+  <div class="btnrow"><button class="btn p" onclick="receiveData()">QR-Daten empfangen</button></div></div>
+  <h3>Backup-Datei</h3><div class="card"><div class="mut">Sichert alles (Einträge, Fahrer, Uhrabgleich) als Datei, z. B. per Messenger oder AirDrop. Eine Backup-Datei eines anderen Geräts wird beim Import zusammengeführt.</div>
+  <div class="btnrow"><button class="btn" onclick="exportBackup()">Backup teilen / speichern</button><label class="btn">Datei importieren<input type="file" accept=".json,application/json" onchange="importBackupFile(this)" hidden></label></div></div>
+  <h3>Export</h3><div class="card"><div class="btnrow"><button class="btn" onclick="exportResults()">Ergebnisse (CSV)</button><button class="btn" onclick="exportEntries()">Alle Einträge (CSV)</button><button class="btn" onclick="exportRiders()">Teilnehmer (CSV)</button></div></div>
+  <h3>Papier-Rückfall</h3><div class="card"><button class="btn" onclick="window.print()">Papierliste drucken</button></div>
+  <details class="card"><summary><b>JSON einfügen (Notlösung)</b></summary><textarea id="imp" placeholder="JSON einfügen"></textarea><button class="btn p" style="margin-top:8px" onclick="try{importPayload(JSON.parse($('#imp').value))}catch(e){toast('Kein gültiges JSON: '+e.message)}">Importieren & zusammenführen</button></details>
+  <div class="sheet"><h2>MTB Zeitmessung – Papierliste</h2><table style="width:100%"><tr><th>Typ (S/Z)</th><th>Stage</th><th>Startnr.</th><th>Uhrzeit</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(30)}</table></div>`;
+}
+
+/* ---------- Setup ---------- */
+function viewSet() {
+  const c = S.cfg;
+  return `<div class="card"><label>Gerätename</label><input value="${esc(c.dev)}" onchange="S.cfg.dev=this.value.trim()||S.cfg.dev;S.names[S.cfg.id]=S.cfg.dev;save();render()">
+  <label><input type="checkbox" style="width:auto" ${c.wake ? 'checked' : ''} onchange="S.cfg.wake=this.checked;save();updateWake()"> Bildschirm beim Erfassen anlassen</label>
+  <label><input type="checkbox" style="width:auto" ${c.sound ? 'checked' : ''} onchange="S.cfg.sound=this.checked;save()"> Ton beim Erfassen</label></div>
+  <div class="card"><b>Zustand</b>
+  <div class="row"><span>Als App installiert</span><span>${isStandalone ? '✓' : '<span class="warn">nein</span>'}</span></div>
+  <div class="row"><span>Speicher dauerhaft</span><span>${persisted == null ? '?' : persisted ? '✓' : '<span class="warn">nicht garantiert</span>'}</span></div>
+  <div class="row"><span>Bildschirm anlassen möglich</span><span>${'wakeLock' in navigator ? '✓' : `<span class="warn">nein${isIOS ? ' – iOS: Einstellungen → Anzeige → Automatische Sperre → Nie' : ''}</span>`}</span></div>
+  <div class="row"><span>Einträge / Fahrer:innen</span><span>${Object.keys(S.e).length} / ${Object.keys(S.riders).length}</span></div>
+  <div class="row"><span>Version</span><span class="m">${APP_VERSION}</span></div></div>
+  <h3>Zurücksetzen</h3><div class="card"><div class="mut">Vorher ein Backup machen („Daten“).</div><div class="btnrow">
+  <button class="btn d" onclick="if(armed('wipe','Nochmal tippen: ALLE Einträge löschen')){S.e={};save();render()}">Alle Einträge löschen</button>
+  <button class="btn d" onclick="if(armed('reset','Nochmal tippen: ALLES löschen (Einträge, Fahrer, Uhr)')){localStorage.removeItem(KEY);location.reload()}">Alles zurücksetzen</button></div></div>`;
+}
+
+/* ---------- Rahmen ---------- */
+function render() {
+  const tabs = [['cap', 'Erfassen'], ['list', 'Liste'], ['res', 'Ergebnisse'], ['clock', 'Uhr']],
+    more = [['riders', 'Fahrer'], ['stages', 'Stages'], ['data', 'Daten'], ['set', 'Setup']];
+  const bt = ([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';editId=null;menu=false;render()">${l}</button>`, mo = more.find(m => m[0] === tab);
+  $('#nav').innerHTML = (updReg ? `<button class="upd" onclick="applyUpdate()">Neue Version verfügbar – jetzt laden</button>` : '')
+    + tabs.map(bt).join('') + `<button class="${mo ? 'on' : ''}" onclick="menu=!menu;render()">${menu ? '✕' : '⋯'} ${mo ? mo[1] : 'Mehr'}</button>`
+    + (menu ? `<div class="menu">${more.map(bt).join('')}</div>` : '');
+  const A = $('#app');
+  if (editId && S.e[editId]) A.innerHTML = viewEdit();
+  else A.innerHTML = { cap: viewCap, list: viewList, res: viewRes, clock: viewClock, riders: viewRiders, stages: viewStages, data: viewData, set: viewSet }[tab]();
+  tick(); updateWake();
+}
+function tick() {
+  const t = now();
+  const a = $('#clk'); if (a) a.textContent = fT(t);
+  const b = $('#clk2'); if (b) b.textContent = fT3(t).slice(0, 10);
+}
+setInterval(tick, 100);
+
+/* ---------- Service Worker (offline) & Updates ---------- */
+function applyUpdate() {
+  if (!updReg || !updReg.waiting) { location.reload(); return; }
+  wantReload = true; updReg.waiting.postMessage('skip');
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantReload) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const ready = () => { updReg = reg; render(); };
+    if (reg.waiting && navigator.serviceWorker.controller) ready();
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(); });
+    });
+  }).catch(() => { /* ohne Offline-Cache weiter */ });
+}
+if (navigator.storage && navigator.storage.persisted) {
+  navigator.storage.persisted().then(p => p || !navigator.storage.persist ? p : navigator.storage.persist()).then(p => { persisted = p; }).catch(() => {});
+}
+
+render();
