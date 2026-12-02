@@ -1,6 +1,6 @@
 'use strict';
 /* WATCH THE GATE – Zustand, Persistenz, Formatierung, Zusammenführen */
-const APP_VERSION = '0.6.3';
+const APP_VERSION = '0.8.1';
 const KEY = 'mtbzeit2';
 
 const $ = s => document.querySelector(s);
@@ -22,6 +22,7 @@ function freshState() {
       wake: true, sound: true, chunk: 300, speed: 350, hideHint: false
     },
     riders: {},  // Startnummer -> Name
+    rg: {},      // Startnummer -> Geschlecht ('M' | 'W')
     e: {},       // Einträge nach ID
     clk: {},     // Geräte-ID -> { v, p: [Abgleichpunkte] }
     names: {},   // Geräte-ID -> Gerätename
@@ -71,7 +72,7 @@ function ago(ms) {
 
 /* ---------- Übertragungsformat ---------- */
 function payload(what) {
-  const base = { k: 'mtb', v: 2, sim: !!S.sim, app: APP_VERSION, what, from: S.cfg.id, stages: S.cfg.stages, sdesc: S.cfg.sdesc, riders: S.riders, names: S.names };
+  const base = { k: 'mtb', v: 2, sim: !!S.sim, app: APP_VERSION, what, from: S.cfg.id, stages: S.cfg.stages, sdesc: S.cfg.sdesc, riders: S.riders, rg: S.rg, names: S.names };
   return what === 'riders' ? base : Object.assign(base, { e: S.e, clk: S.clk });
 }
 
@@ -87,7 +88,9 @@ function raceDiffers(inc) {
   const st = inc.stages || [], sd = inc.sdesc || [], rd = inc.riders || {};
   if (st.length && JSON.stringify(st) !== JSON.stringify(S.cfg.stages)) return true;
   if (sd.some((d, i) => d && d !== (S.cfg.sdesc[i] || ''))) return true;
-  return Object.keys(rd).some(k => !(k in S.riders) || (rd[k] && rd[k] !== S.riders[k]));
+  if (Object.keys(rd).some(k => !(k in S.riders) || (rd[k] && rd[k] !== S.riders[k]))) return true;
+  const g = inc.rg || {};
+  return Object.keys(g).some(k => g[k] && g[k] !== (S.rg[k] || ''));
 }
 function merge(inc) {
   if (!inc || inc.k !== 'mtb') throw new Error('Keine Daten von WATCH THE GATE');
@@ -103,6 +106,7 @@ function merge(inc) {
     if (!(k in S.riders)) { S.riders[k] = v; r++; }
     else if (v && S.riders[k] !== v && (inc.what === 'riders' || !S.riders[k])) { S.riders[k] = v; r++; }
   }
+  if (!wasLocked) for (const k in inc.rg || {}) if (inc.rg[k] && (inc.what === 'riders' || !S.rg[k])) S.rg[k] = inc.rg[k];
   for (const k in inc.names || {}) if (k !== S.cfg.id) S.names[k] = inc.names[k];
   for (const did in inc.clk || {}) {
     if (did === S.cfg.id) continue;

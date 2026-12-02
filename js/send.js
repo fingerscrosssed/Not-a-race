@@ -14,10 +14,15 @@ const unsent = () => Object.keys(S.e).length > 0 && S.cfg.send.sig !== dataSig()
 function resultsText(max) {
   const R = results('tot'), H = stages();
   let out = `WATCH THE GATE – Ergebnisse\n${S.cfg.dev} · Stand ${fT(now()).slice(0, 8)}\n\n`, n = 0;
-  const lines = R.map((r, i) => `${r.n === H.length ? (i + 1) + '.' : '–'} Nr. ${r.b}${nm(r.b) ? ' ' + nm(r.b) : ''}: ${r.tot == null ? '–' : fD(r.tot)}${r.n < H.length ? ` (${r.n}/${H.length})` : ''}`);
-  for (const l of lines) { if (out.length + l.length + 1 > max) break; out += l + '\n'; n++; }
-  if (!lines.length) out += 'Noch keine Ergebnisse.\n';
-  else if (n < lines.length) out += `… +${lines.length - n} weitere (siehe Backup-Datei)\n`;
+  const lines = [];
+  groupRes(R).forEach(g => {
+    if (g.label) lines.push({ h: `\n${g.label}:` });
+    g.rows.forEach((r, i) => lines.push({ t: `${r.n === H.length ? (i + 1) + '.' : '–'} Nr. ${r.b}${nm(r.b) ? ' ' + nm(r.b) : ''}: ${r.tot == null ? '–' : fD(r.tot)}${r.n < H.length ? ` (${r.n}/${H.length})` : ''}` }));
+  });
+  const total = lines.filter(l => l.t).length;
+  for (const l of lines) { const x = l.t || l.h; if (out.length + x.length + 1 > max) break; out += x + '\n'; if (l.t) n++; }
+  if (!total) out += 'Noch keine Ergebnisse.\n';
+  else if (n < total) out += `… +${total - n} weitere (siehe Backup-Datei)\n`;
   return out.trim();
 }
 
