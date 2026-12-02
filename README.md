@@ -20,32 +20,32 @@ Auf dem Server liegt nur der Programmcode. Fahrernamen und Zeiten bleiben auf de
 
 Danach nur noch über das neue Symbol starten. Wichtig: Die installierte App hat **eigene Daten**, getrennt vom
 Browser-Tab. Eine früher installierte Version behält ihren alten Namen und ihr altes Symbol: vorher ein Backup
-machen (*Mehr → Daten → Backup teilen*), Symbol löschen und neu hinzufügen.
+machen (*Geräteabgleich → Daten → Backup teilen*), Symbol löschen und neu hinzufügen.
 
 ## Ablauf am Renntag
 
 1. **Fahrer & Stages:** auf einem Gerät unter *Mehr → Fahrer & Stages* anlegen oder die CSV aus Excel importieren und per
-   *Mehr → Geräteabgleich → Nur Fahrer & Stages senden* an die anderen Geräte verteilen. **Danach sind Fahrer & Stages auf
+   *Geräteabgleich → Nur Fahrer & Stages senden* an die anderen Geräte verteilen. **Danach sind Fahrer & Stages auf
    dem sendenden und dem empfangenden Gerät gesperrt**, damit alle Geräte garantiert dieselben Daten haben. Nur im Notfall
    lässt sich das unter *Mehr → Setup → Sperre aufheben* lösen; danach auf allen Geräten neu abgleichen.
 2. **Uhren und Renndaten abgleichen:** Ein Gerät (am besten ein drittes der Rennleitung) ist Zeitgeber:
-   *Mehr → Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*. Optional die Kameraverzögerung messen (Schritt 3 in der App).
+   *Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*. Optional die Kameraverzögerung messen (Schritt 3 in der App).
 3. **Flugmodus an**, Bildschirm-Helligkeit hoch, Powerbank dabei.
 4. Erfassen: Gerät auf START bzw. ZIEL stellen, Stage wählen, Startnummer antippen.
 5. **Nach dem Rennen:** zuerst die **Uhren noch einmal abgleichen** (rechnet die Drift heraus), dann
-   *Mehr → Geräteabgleich → Alle Daten senden / QR-Daten empfangen*. Danach *Ergebnisse → CSV*.
+   *Geräteabgleich → Alle Daten senden / QR-Daten empfangen*. Danach *Ergebnisse → CSV*.
 
-Rückfallebenen: Backup-Datei (*Mehr → Daten → Backup teilen*), manueller Uhrabgleich, gedruckte Papierliste.
+Rückfallebenen: Backup-Datei (*Geräteabgleich → Daten → Backup teilen*), manueller Uhrabgleich, gedruckte Papierliste.
 
 ## Ergebnisse verschicken (bei Internet)
 
-Unter *Mehr → Daten → Ergebnisse senden*, ohne Konto und ohne Server:
+Unter *Geräteabgleich → Daten → Ergebnisse senden*, ohne Konto und ohne Server:
 
 - **Teilen …** öffnet den Teilen-Dialog des Handys (WhatsApp, Mail, AirDrop, …) mit Backup-Datei und Ergebnis-CSV im Anhang.
 - **WhatsApp / SMS / E-Mail** schicken die Rangliste direkt als Textnachricht. Empfänger-Nummer bzw. -Adresse lassen
   sich hinterlegen, sonst wählst du den Kontakt beim Senden.
 - Sobald das Gerät wieder Internet hat und es Neues gibt, erscheint eine Erinnerung. Gesendet wird immer mit einem Tipp.
-- Die Backup-Datei lässt sich auf jedem Gerät unter *Mehr → Daten → Datei importieren* einlesen und wird zusammengeführt.
+- Die Backup-Datei lässt sich auf jedem Gerät unter *Geräteabgleich → Daten → Datei importieren* einlesen und wird zusammengeführt.
 
 Die Daten dürfen öffentlich sein, es wird nichts geheim gehalten.
 

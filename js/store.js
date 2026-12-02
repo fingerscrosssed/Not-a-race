@@ -1,6 +1,6 @@
 'use strict';
 /* WATCH THE GATE – Zustand, Persistenz, Formatierung, Zusammenführen */
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.6.3';
 const KEY = 'mtbzeit2';
 
 const $ = s => document.querySelector(s);

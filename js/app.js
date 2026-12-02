@@ -35,18 +35,34 @@ const dialog = html => openOverlay('dlg', `<div class="card dlg">${html}</div>`)
 
 /* ---------- Rückmeldung beim Erfassen ---------- */
 let AC = null;
+/* iOS: Audio muss durch eine Berührung freigeschaltet werden und läuft sonst im Stumm-Modus (Schalter) nicht. */
+function audioUnlock() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    AC ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state !== 'running') AC.resume();
+    const b = AC.createBuffer(1, 1, 22050), n = AC.createBufferSource(); n.buffer = b; n.connect(AC.destination); n.start(0);
+  } catch (e) { /* kein Ton */ }
+}
+['pointerdown', 'touchend', 'click'].forEach(ev => document.addEventListener(ev, audioUnlock, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && AC && AC.state !== 'running') AC.resume(); });
+function beep(type) {
+  try {
+    audioUnlock();
+    const go = () => {
+      const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+      o.type = 'square'; o.frequency.value = type === 'S' ? 1000 : 1400;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.15);
+    };
+    if (AC.state === 'running') go(); else AC.resume().then(go).catch(() => {});
+  } catch (e) { /* kein Ton */ }
+}
 function feedback(type) {
   const f = document.createElement('div'); f.className = 'flash ' + type;
   document.body.appendChild(f); setTimeout(() => f.remove(), 400);
   if (navigator.vibrate) navigator.vibrate(40);
-  if (!S.cfg.sound) return;
-  try {
-    AC ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === 'suspended') AC.resume();
-    const o = AC.createOscillator(), g = AC.createGain();
-    o.frequency.value = type === 'S' ? 1000 : 1400; g.gain.value = 0.15;
-    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.09);
-  } catch (e) { /* kein Ton */ }
+  if (S.cfg.sound) beep(type);
 }
 
 /* ---------- Bildschirm anlassen (Erfassen-Tab und QR-Ansichten) ---------- */
@@ -265,6 +281,7 @@ function viewRes() {
 }
 
 /* ---------- Uhr ---------- */
+let dataOpen = false;
 function viewClock() {
   const c = myClk(), l = lastPt(), dr = drift(S.cfg.id);
   const lat = Object.entries(S.lat).filter(([, v]) => Date.now() - v.at < LAT_TTL);
@@ -291,6 +308,7 @@ function viewClock() {
   ${c.p.length ? `<h3>Abgleichpunkte dieses Geräts</h3><div class="card">${c.p.map((p, i) => `<div class="row"><span>${fT(p.at)} · ${p.how === 'manual' ? 'manuell' : esc(nameOf(p.src))}${p.lat ? ` · ${p.lat} ms Verz.` : ''}</span><span class="m">${fS(p.off - S.cfg.J)}</span><button class="btn d" onclick="if(armed('dp${i}','Nochmal tippen zum Löschen')){delPoint(${i});render()}">✕</button></div>`).join('')}</div>` : ''}
   ${S.jumps.length ? `<h3>Erkannte Uhrsprünge</h3><div class="card">${S.jumps.map((j, i) => `<div class="row${j.undone ? ' void' : ''}"><span>${fT(j.at)} · Systemuhr ${fS(j.j)}</span>${j.undone ? '<span class="mut">zurückgenommen</span>' : `<button class="btn" onclick="if(armed('uj${i}','Nur wenn der Sprung falsch erkannt wurde! Nochmal tippen')){undoJump(${i});render()}">Ausgleich zurücknehmen</button>`}</div>`).join('')}
     <div class="mut">Die Sprünge wurden automatisch ausgeglichen. Zurücknehmen nur, wenn sicher ist, dass die Uhr nicht verstellt wurde.</div></div>` : ''}
+  <details class="card" ${dataOpen ? 'open' : ''} ontoggle="dataOpen=this.open"><summary><b>Daten</b> – Senden, Backup, Export, Papierliste</summary>${viewData()}</details>
   <details class="card"><summary><b>Manueller Abgleich (Notlösung)</b></summary><div class="mut">Referenzuhr (z. B. Uhr der Rennleitung) eintragen und genau beim Sekundenwechsel „Jetzt abgleichen“ tippen. Ungenau (±0,3 s).</div>
   <label>Referenzzeit (HH:MM:SS)</label><input id="ref" class="m" placeholder="${fT(now()).slice(0, 8)}">
   <div class="btnrow"><button class="btn p" onclick="syncManual()">Jetzt abgleichen</button></div></details>`;
@@ -355,13 +373,14 @@ function delStage() {
 
 /* ---------- Daten ---------- */
 function viewData() {
-  return `<div class="card hint"><div class="mut">QR-Übertragung (Uhr und Daten) findest du gesammelt unter „Mehr → Geräteabgleich“.</div><div class="btnrow"><button class="btn" onclick="tab='clock';render()">Zum Geräteabgleich</button></div></div>
-  ${sendCard()}<h3>Backup-Datei</h3><div class="card"><div class="mut">Sichert alles (Einträge, Fahrer, Uhrabgleich) als Datei, z. B. per Messenger oder AirDrop. Eine Backup-Datei eines anderen Geräts wird beim Import zusammengeführt.</div>
+  return `${sendCard()}<h3>Backup-Datei</h3><div class="card"><div class="mut">Sichert alles (Einträge, Fahrer, Uhrabgleich) als Datei, z. B. per Messenger oder AirDrop. Eine Backup-Datei eines anderen Geräts wird beim Import zusammengeführt.</div>
   <div class="btnrow"><button class="btn" onclick="exportBackup()">Backup teilen / speichern</button><label class="btn">Datei importieren<input type="file" accept=".json,application/json" onchange="importBackupFile(this)" hidden></label></div></div>
   <h3>Export</h3><div class="card"><div class="btnrow"><button class="btn" onclick="exportResults()">Ergebnisse (CSV)</button><button class="btn" onclick="exportEntries()">Alle Einträge (CSV)</button><button class="btn" onclick="exportRiders()">Teilnehmer (CSV)</button></div></div>
   <h3>Papier-Rückfall</h3><div class="card"><button class="btn" onclick="window.print()">Papierliste drucken</button></div>
-  <details class="card"><summary><b>JSON einfügen (Notlösung)</b></summary><textarea id="imp" placeholder="JSON einfügen"></textarea><button class="btn p" style="margin-top:8px" onclick="try{importPayload(JSON.parse($('#imp').value))}catch(e){toast('Kein gültiges JSON: '+e.message)}">Importieren & zusammenführen</button></details>
-  <div class="sheet"><h2>WATCH THE GATE – Papierliste</h2><table style="width:100%"><tr><th>Typ (S/Z)</th><th>Stage</th><th>Startnr.</th><th>Uhrzeit</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(30)}</table></div>`;
+  <details class="card"><summary><b>JSON einfügen (Notlösung)</b></summary><textarea id="imp" placeholder="JSON einfügen"></textarea><button class="btn p" style="margin-top:8px" onclick="try{importPayload(JSON.parse($('#imp').value))}catch(e){toast('Kein gültiges JSON: '+e.message)}">Importieren & zusammenführen</button></details>`;
+}
+function viewSheet() {
+  return `<div class="sheet"><h2>WATCH THE GATE – Papierliste</h2><table style="width:100%"><tr><th>Typ (S/Z)</th><th>Stage</th><th>Startnr.</th><th>Uhrzeit</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(30)}</table></div>`;
 }
 
 /* ---------- Setup ---------- */
@@ -395,7 +414,9 @@ function viewSet() {
   const c = S.cfg;
   return `<div class="card"><label>Gerätename</label><input value="${esc(c.dev)}" onchange="S.cfg.dev=this.value.trim()||S.cfg.dev;S.names[S.cfg.id]=S.cfg.dev;save();render()">
   <label><input type="checkbox" style="width:auto" ${c.wake ? 'checked' : ''} onchange="S.cfg.wake=this.checked;save();updateWake()"> Bildschirm beim Erfassen anlassen</label>
-  <label><input type="checkbox" style="width:auto" ${c.sound ? 'checked' : ''} onchange="S.cfg.sound=this.checked;save()"> Ton beim Erfassen</label></div>
+  <label><input type="checkbox" style="width:auto" ${c.sound ? 'checked' : ''} onchange="S.cfg.sound=this.checked;save()"> Ton beim Erfassen</label>
+  <div class="btnrow"><button class="btn" onclick="beep('S');setTimeout(()=>beep('F'),350)">Ton testen</button></div>
+  <div class="mut">iPhone: Kein Ton? Seitenschalter auf „Klingeln“ stellen (nicht stumm) und Lautstärke prüfen. Vibration gibt es auf dem iPhone im Browser nicht.</div></div>
   <div class="card"><b>Zustand</b>
   <div class="row"><span>Als App installiert</span><span>${isStandalone ? '✓' : '<span class="warn">nein</span>'}</span></div>
   <div class="row"><span>Speicher dauerhaft</span><span>${persisted == null ? '?' : persisted ? '✓' : '<span class="warn">nicht garantiert</span>'}</span></div>
@@ -409,15 +430,15 @@ function viewSet() {
 
 /* ---------- Rahmen ---------- */
 function render() {
-  const tabs = [['cap', 'Erfassen'], ['res', 'Ergebnisse']],
-    more = [['clock', 'Geräteabgleich'], ['race', 'Fahrer &amp; Stages'], ['data', 'Daten'], ['set', 'Setup']];
+  const tabs = [['cap', 'Erfassen'], ['res', 'Ergebnisse'], ['clock', 'Geräteabgleich']],
+    more = [['race', 'Fahrer &amp; Stages'], ['set', 'Setup']];
   const bt = ([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';editId=null;menu=false;render()">${l}</button>`, mo = more.find(m => m[0] === tab);
   $('#nav').innerHTML = (updReg ? `<button class="upd" onclick="applyUpdate()">Neue Version verfügbar – jetzt laden</button>` : '')
     + tabs.map(bt).join('') + `<button class="${mo ? 'on' : ''}" onclick="menu=!menu;render()">${menu ? '✕' : '⋯'} ${mo ? mo[1] : 'Mehr'}</button>`
     + (menu ? `<div class="menu">${more.map(bt).join('')}</div>` : '');
   const A = $('#app');
   if (editId && S.e[editId]) A.innerHTML = simBanner() + viewEdit();
-  else A.innerHTML = simBanner() + { cap: viewCap, res: viewRes, clock: viewClock, race: viewRace, data: viewData, set: viewSet }[tab]();
+  else A.innerHTML = simBanner() + { cap: viewCap, res: viewRes, clock: viewClock, race: viewRace, set: viewSet }[tab]() + (tab === 'clock' ? viewSheet() : '');
   tick(); updateWake();
 }
 function tick() {

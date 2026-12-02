@@ -3,7 +3,7 @@
    – Teilen-Dialog des Handys (WhatsApp, Mail, AirDrop, …) mit Backup-Datei und Ergebnis-CSV im Anhang
    – direkte Textnachricht per WhatsApp, SMS oder E-Mail
    Die Backup-Datei bleibt die verlässliche Sicherung; auf einem anderen Gerät lässt sie sich unter
-   „Mehr → Daten → Datei importieren“ einlesen. Die Daten dürfen öffentlich sein, es wird nichts geheim gehalten. */
+   „Geräteabgleich → Daten → Datei importieren“ einlesen. Die Daten dürfen öffentlich sein, es wird nichts geheim gehalten. */
 
 S.cfg.send = Object.assign({ phone: '', mail: '', remind: true, sig: '', at: 0 }, S.cfg.send || {});
 delete S.cfg.drive;   // Reste der früheren Drive-Anbindung
@@ -69,7 +69,7 @@ function checkNudge() {
   const n = document.createElement('div'); n.id = 'nudge'; n.className = 'nudge';
   n.innerHTML = '<b>☁ Internet da – Ergebnisse jetzt senden?</b><button class="btn p">Senden</button><button class="btn">✕</button>';
   const [go, no] = n.querySelectorAll('button');
-  go.onclick = () => { hideNudge(); tab = 'data'; menu = false; editId = null; render(); };
+  go.onclick = () => { hideNudge(); tab = 'clock'; dataOpen = true; menu = false; editId = null; render(); };
   no.onclick = () => { nudgeOff = dataSig(); hideNudge(); };
   document.body.appendChild(n); document.body.classList.add('hasnudge');
 }
