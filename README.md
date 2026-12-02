@@ -24,12 +24,14 @@ machen (*Geräteabgleich → Daten → Backup teilen*), Symbol löschen und neu 
 
 ## Ablauf am Renntag
 
-1. **Fahrer & Stages:** auf einem Gerät unter *Mehr → Fahrer & Stages* anlegen oder die CSV aus Excel importieren und per
+1. **Fahrer & Stages** (mit Geschlecht M/W pro Fahrer:in; die Ergebnisse werden dann getrennt nach Frauen und Männern angezeigt, auch in CSV und Ergebnistext; in der Import-CSV z. B. Spalte „Geschlecht“ mit m/w): auf einem Gerät unter *Mehr → Fahrer & Stages* anlegen oder die CSV aus Excel importieren und per
    *Geräteabgleich → Nur Fahrer & Stages senden* an die anderen Geräte verteilen. **Danach sind Fahrer & Stages auf
    dem sendenden und dem empfangenden Gerät gesperrt**, damit alle Geräte garantiert dieselben Daten haben. Nur im Notfall
    lässt sich das unter *Mehr → Setup → Sperre aufheben* lösen; danach auf allen Geräten neu abgleichen.
+**Kurzweg:** *Geräteabgleich → Alles abgleichen* führt zwei Geräte in einem Durchgang durch Uhrabgleich und Datenaustausch in beide Richtungen (Gerät A beginnt, Gerät B folgt). Die genaue Uhrzeit ist egal: Ein gemeinsamer Fehler beider Geräte verschiebt alle Fahrzeiten gleich und ändert die Abstände zwischen den Fahrer:innen nicht. Wichtig ist der zweite Abgleich nach dem Rennen, damit die Gangabweichung der Uhren herausgerechnet wird. Die Einzelschritte gibt es weiterhin separat.
+
 2. **Uhren und Renndaten abgleichen:** Ein Gerät (am besten ein drittes der Rennleitung) ist Zeitgeber:
-   *Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*. Optional die Kameraverzögerung messen (Schritt 3 in der App).
+   *Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*.
 3. **Flugmodus an**, Bildschirm-Helligkeit hoch, Powerbank dabei.
 4. Erfassen: Gerät auf START bzw. ZIEL stellen, Stage wählen, Startnummer antippen.
 5. **Nach dem Rennen:** zuerst die **Uhren noch einmal abgleichen** (rechnet die Drift heraus), dann
@@ -62,7 +64,7 @@ Die Daten dürfen öffentlich sein, es wird nichts geheim gehalten.
 ## Genauigkeit
 
 - Erfasst wird beim **Berühren** des Buttons, nicht beim Loslassen.
-- QR-Abgleich: grob ±50–100 ms; mit Messung der Kameraverzögerung (Hin und zurück) deutlich besser.
+- QR-Abgleich: grob ±50–100 ms. Ein konstanter Fehler verschiebt alle Fahrzeiten gleich und verfälscht die Abstände zwischen den Fahrer:innen nicht.
   Die Reaktionszeit der Person, die tippt (±0,1–0,2 s), bleibt die größte Fehlerquelle.
 - Ein konstanter Versatz zwischen Start- und Zielgerät verschiebt alle Fahrer:innen gleich. Die
   **Reihenfolge** bleibt also auch bei kleinem Sync-Fehler fair.
