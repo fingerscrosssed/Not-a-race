@@ -268,20 +268,22 @@ function saveEdit() {
 /* ---------- Ergebnisse ---------- */
 function viewRes() {
   const R = results(rsort), H = stages(), th = (k, l) => `<th onclick="rsort=${ja(k)};render()">${l}${rsort === k ? ' ▲' : ''}</th>`;
-  const top = i => R.filter(r => r.per[i] != null).sort((a, b) => a.per[i] - b.per[i]).slice(0, 3)
+  const G = groupRes(R);
+  const top = (rows, i) => rows.filter(r => r.per[i] != null).sort((a, b) => a.per[i] - b.per[i]).slice(0, 3)
     .map((r, j) => `<div class="row"><span>${['🥇', '🥈', '🥉'][j]} <b>${esc(r.b)}</b> ${esc(nm(r.b))}</span><span class="m">${fD(r.per[i])}</span></div>`).join('') || '<span class="mut">Noch keine Zeiten.</span>';
+  const tbl = rows => `<div class="card tw" style="padding:6px"><table class="rt"><tr>${th('nr', 'Nr.')}${H.map((s, i) => th(i, esc(s))).join('')}${th('tot', 'Gesamt')}</tr>
+  ${rows.map(r => `<tr><td><b>${esc(r.b)}</b>${r.conf ? ' <span class="warn" title="Konflikt">⚠</span>' : ''}<div class="mut">${esc(nm(r.b))}</div></td>${r.per.map(d => `<td class="m">${d == null ? '–' : fD(d)}</td>`).join('')}<td class="m"><b>${r.tot == null ? '–' : fD(r.tot)}</b>${r.tot != null && r.n < H.length ? `<div class="mut">${r.n}/${H.length}</div>` : ''}</td></tr>`).join('')}</table></div>`;
   return `<div class="mut" style="margin-bottom:6px">Spaltenüberschrift antippen = sortieren. Standard ist die Gesamtzeit.</div>
-  <div class="card tw" style="padding:6px"><table class="rt"><tr>${th('nr', 'Nr.')}${H.map((s, i) => th(i, esc(s))).join('')}${th('tot', 'Gesamt')}</tr>
-  ${R.map(r => `<tr><td><b>${esc(r.b)}</b>${r.conf ? ' <span class="warn" title="Konflikt">⚠</span>' : ''}<div class="mut">${esc(nm(r.b))}</div></td>${r.per.map(d => `<td class="m">${d == null ? '–' : fD(d)}</td>`).join('')}<td class="m"><b>${r.tot == null ? '–' : fD(r.tot)}</b>${r.tot != null && r.n < H.length ? `<div class="mut">${r.n}/${H.length}</div>` : ''}</td></tr>`).join('')}</table></div>
+  ${G.map(g => (g.label ? `<h3>${g.label}</h3>` : '') + tbl(g.rows)).join('')}
   <div class="btnrow"><button class="btn p" onclick="exportResults()">Ergebnisse als CSV</button></div>
   <div class="mut" style="margin-top:8px">Die Gesamtzeit zählt alle bereits gewerteten Stages, „x/y“ darunter zeigt wie viele. Beim Sortieren nach Gesamt stehen Fahrer:innen mit mehr gewerteten Stages vorn, danach entscheidet die Zeit.<br>
   ⚠ = mehrfache Starts/Ziele oder Zeit ≤ 0 bei dieser Nummer – bitte in „Alle Einträge“ unter Erfassen prüfen. Bis zur Prüfung zählt der jeweils letzte Eintrag.
   Die Zeiten stimmen nur, wenn die Daten aller Geräte zusammengeführt und die Uhren abgeglichen sind.</div>
-  ${H.map((s, i) => `<h3>Top 3 · ${esc(s)}</h3>${sd(i) ? `<div class="sdesc">${esc(sd(i))}</div>` : ''}<div class="card">${top(i)}</div>`).join('')}`;
+  ${H.map((s, i) => `<h3>Top 3 · ${esc(s)}</h3>${sd(i) ? `<div class="sdesc">${esc(sd(i))}</div>` : ''}` + G.map(g => (g.label ? `<div class="mut" style="margin:4px 0">${g.label}</div>` : '') + `<div class="card">${top(g.rows, i)}</div>`).join('')).join('')}`;
 }
 
 /* ---------- Uhr ---------- */
-let dataOpen = false;
+let dataOpen = false, clockOpen = false, clockHelp = false, sendOpen = false;
 function viewClock() {
   const c = myClk(), l = lastPt(), dr = drift(S.cfg.id);
   const lat = Object.entries(S.lat).filter(([, v]) => Date.now() - v.at < LAT_TTL);
@@ -289,29 +291,32 @@ function viewClock() {
   if (!l) basis = S.cfg.giver ? '<b>Dieses Gerät ist Zeitgeber.</b> Andere Geräte gleichen sich an dieses an.'
     : '<span class="warn"><b>⚠ Noch nicht abgeglichen.</b></span> Entweder ist dieses Gerät der Zeitgeber („QR zeigen“), oder es scannt den QR-Code des Zeitgebers.';
   else if (l.how === 'manual') basis = `<span class="warn">Manuell abgeglichen</span> vor ${ago(Date.now() - l.at)} (ungenau, ca. ±0,3 s)`;
-  else basis = `Folgt <b>${esc(nameOf(l.src))}</b> · abgeglichen vor ${ago(Date.now() - l.at)}${l.lat ? ` · Kameraverzögerung ${l.lat} ms herausgerechnet` : ' · ohne Korrektur der Kameraverzögerung'}`;
+  else basis = `Folgt <b>${esc(nameOf(l.src))}</b> · abgeglichen vor ${ago(Date.now() - l.at)}`;
   return `<div class="card c"><div class="clock big" id="clk2"></div><div class="sub">${esc(S.cfg.dev)} · ID ${S.cfg.id} · v${APP_VERSION}</div></div>
-  <h3>1 · Uhren abgleichen</h3><div class="card"><div>${basis}</div>
+  <h3>Alles abgleichen</h3><div class="card"><div class="mut">Geführter Ablauf für zwei Geräte: Uhr abgleichen, dann Daten in beide Richtungen austauschen. Beide Geräte starten gleichzeitig, eines als A, das andere als B. Die genaue Uhrzeit ist egal, wichtig ist nur, dass beide Geräte dieselbe Zeit haben. Dann sind die Zeitunterschiede zwischen den Fahrer:innen korrekt.</div>
+  <div class="btnrow"><button class="btn p" onclick="pairStart('A')">Dieses Gerät ist A</button><button class="btn p" onclick="pairStart('B')">Dieses Gerät ist B</button></div>
+  <div class="mut" style="margin-top:6px">Einzelne Schritte (nur Uhr, nur Daten) findest du unten in den Untermenüs, z. B. für den schnellen Uhrcheck oder einen Zeitgeber ohne Renndaten.</div></div>
+  <details class="card" ${sendOpen ? 'open' : ''} ontoggle="sendOpen=this.open"><summary><b>Daten einzeln übertragen</b> – Senden und Empfangen per QR</summary>
+  <div class="card"><div class="mut">Ein Gerät sendet, das andere empfängt mit der Kamera. Einträge werden per ID zusammengeführt, nichts wird doppelt. <b>Fahrer &amp; Stages sind danach auf dem sendenden und dem empfangenden Gerät gesperrt.</b> Tipp: <b>nach dem Rennen zuerst die Uhren abgleichen, dann die Daten übertragen.</b></div>
+  <div class="btnrow"><button class="btn p" onclick="sendData('all')">Alle Daten senden</button><button class="btn" onclick="sendData('riders')">Nur Fahrer & Stages senden</button></div>
+  <div class="btnrow"><button class="btn p" onclick="receiveData()">QR-Daten empfangen</button></div></div></details>
+  <details class="card" ${clockOpen ? 'open' : ''} ontoggle="clockOpen=this.open"><summary><b>Uhren einzeln abgleichen</b> – ${l ? '✓ abgeglichen vor ' + ago(Date.now() - l.at) : '<span class="warn">⚠ noch nicht abgeglichen</span>'}</summary>
+  <div class="card"><div>${basis}</div>
     <div class="mut" style="margin-top:4px">Korrektur gegenüber Systemuhr: ${fS(offAt(S.cfg.id, mNow()) - S.cfg.J)}${dr != null ? ` · Gangabweichung ${dr.toFixed(1)} ppm (≈ ${Math.abs(dr * 3.6).toFixed(0)} ms/h)` : ''}</div>
-    ${lat.length ? `<div class="mut">Gemessene Kameraverzögerung: ${lat.map(([k, v]) => esc(nameOf(k)) + ' ' + v.v + ' ms').join(', ')}</div>` : ''}
     ${Object.keys(S.ver).length ? `<div class="mut">Softwareversionen: ${Object.entries(S.ver).map(([k, v]) => esc(nameOf(k)) + ' ' + (v ? (v === APP_VERSION ? '✓ ' : '<span class="warn">⚠ </span>') + esc(v) : '<span class="warn">⚠ unbekannt</span>')).join(' · ')}</div>` : ''}
     <div class="btnrow"><button class="btn p" onclick="showTimeQR()">QR zeigen</button><button class="btn p" onclick="scanTime()">QR scannen</button></div></div>
-  <h3>2 · Daten übertragen</h3><div class="card"><div class="mut">Ein Gerät sendet, das andere empfängt mit der Kamera. Einträge werden per ID zusammengeführt, nichts wird doppelt. <b>Fahrer &amp; Stages sind danach auf dem sendenden und dem empfangenden Gerät gesperrt.</b> Tipp: <b>nach dem Rennen zuerst die Uhren abgleichen, dann die Daten übertragen.</b></div>
-  <div class="btnrow"><button class="btn p" onclick="sendData('all')">Alle Daten senden</button><button class="btn" onclick="sendData('riders')">Nur Fahrer & Stages senden</button></div>
-  <div class="btnrow"><button class="btn p" onclick="receiveData()">QR-Daten empfangen</button></div></div>
-  <h3>So geht der Uhrabgleich</h3><div class="card"><ol class="steps">
+  <details class="card" ${clockHelp ? 'open' : ''} ontoggle="clockHelp=this.open"><summary><b>Anleitung</b></summary><ol class="steps">
     <li>Ein Gerät ist <b>Zeitgeber</b>, am besten ein drittes Handy der Rennleitung. Es tippt „QR zeigen“.</li>
     <li>Jedes Erfassungsgerät tippt „QR scannen“ und hält die Kamera ca. 2 s auf den Code.</li>
-    <li><i>Genauer (optional):</i> Danach scannt der Zeitgeber den QR des anderen Geräts (misst die Kameraverzögerung), dann scannt das andere Gerät den Zeitgeber noch einmal.</li>
     <li><b>Nach dem Rennen wiederholen.</b> Dann wird die Gangabweichung der Uhren aus allen Einträgen herausgerechnet.</li>
-  </ol><div class="mut">Während des Rennens Flugmodus einschalten. Dann verstellt das Netz die Uhr nicht.</div></div>
+  </ol><div class="mut">Während des Rennens Flugmodus einschalten. Dann verstellt das Netz die Uhr nicht.</div></details>
   ${c.p.length ? `<h3>Abgleichpunkte dieses Geräts</h3><div class="card">${c.p.map((p, i) => `<div class="row"><span>${fT(p.at)} · ${p.how === 'manual' ? 'manuell' : esc(nameOf(p.src))}${p.lat ? ` · ${p.lat} ms Verz.` : ''}</span><span class="m">${fS(p.off - S.cfg.J)}</span><button class="btn d" onclick="if(armed('dp${i}','Nochmal tippen zum Löschen')){delPoint(${i});render()}">✕</button></div>`).join('')}</div>` : ''}
   ${S.jumps.length ? `<h3>Erkannte Uhrsprünge</h3><div class="card">${S.jumps.map((j, i) => `<div class="row${j.undone ? ' void' : ''}"><span>${fT(j.at)} · Systemuhr ${fS(j.j)}</span>${j.undone ? '<span class="mut">zurückgenommen</span>' : `<button class="btn" onclick="if(armed('uj${i}','Nur wenn der Sprung falsch erkannt wurde! Nochmal tippen')){undoJump(${i});render()}">Ausgleich zurücknehmen</button>`}</div>`).join('')}
     <div class="mut">Die Sprünge wurden automatisch ausgeglichen. Zurücknehmen nur, wenn sicher ist, dass die Uhr nicht verstellt wurde.</div></div>` : ''}
-  <details class="card" ${dataOpen ? 'open' : ''} ontoggle="dataOpen=this.open"><summary><b>Daten</b> – Senden, Backup, Export, Papierliste</summary>${viewData()}</details>
   <details class="card"><summary><b>Manueller Abgleich (Notlösung)</b></summary><div class="mut">Referenzuhr (z. B. Uhr der Rennleitung) eintragen und genau beim Sekundenwechsel „Jetzt abgleichen“ tippen. Ungenau (±0,3 s).</div>
   <label>Referenzzeit (HH:MM:SS)</label><input id="ref" class="m" placeholder="${fT(now()).slice(0, 8)}">
-  <div class="btnrow"><button class="btn p" onclick="syncManual()">Jetzt abgleichen</button></div></details>`;
+  <div class="btnrow"><button class="btn p" onclick="syncManual()">Jetzt abgleichen</button></div></details></details>
+  <details class="card" ${dataOpen ? 'open' : ''} ontoggle="dataOpen=this.open"><summary><b>Daten</b> – Senden, Backup, Export, Papierliste</summary>${viewData()}</details>`;
 }
 function syncManual() {
   const mm = mNow(), m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec($('#ref').value.trim());
@@ -329,25 +334,26 @@ function lockBanner() {
 }
 function viewRiders() {
   const R = Object.keys(S.riders).sort(cmpB), L = locked();
-  const list = `<div class="mut">${R.length} Fahrer:innen</div><div class="card">${R.map(k => `<div class="row"><span><b class="m">${esc(k)}</b> ${esc(S.riders[k])}</span>${L ? '' : `<button class="btn d" onclick="delR(${ja(k)})">✕</button>`}</div>`).join('') || '<span class="mut">Noch leer.</span>'}</div>`;
+  const list = `<div class="mut">${R.length} Fahrer:innen</div><div class="card">${R.map(k => `<div class="row"><span><b class="m">${esc(k)}</b> ${esc(S.riders[k])}</span>${L ? `<span class="gtag">${S.rg[k] || '–'}</span>` : `<span style="display:flex;gap:6px"><select class="gsel" onchange="setG(${ja(k)},this.value)">${[['', '–'], ['M', 'M'], ['W', 'W']].map(([v, l]) => `<option value="${v}" ${(S.rg[k] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn d" onclick="delR(${ja(k)})">✕</button></span>`}</div>`).join('') || '<span class="mut">Noch leer.</span>'}</div>`;
   if (L) return `<div class="card"><div class="btnrow"><button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="tab='clock';render()">Zum Geräteabgleich</button></div></div>${list}`;
   return `<div class="card"><b>Import / Export</b>
-  <div class="mut">CSV- oder Textdatei, eine Zeile pro Fahrer:in, z. B. „Startnummer;Name“ oder „Nr;Vorname;Nachname“ (Kopfzeile wird erkannt). Aus Excel: „Speichern unter → CSV (Trennzeichen-getrennt)“.</div>
+  <div class="mut">CSV- oder Textdatei, eine Zeile pro Fahrer:in, z. B. „Startnummer;Name“ oder „Nr;Vorname;Nachname;Geschlecht“ (Kopfzeile wird erkannt, Geschlecht als m/w, männlich/weiblich oder Herren/Damen). Aus Excel: „Speichern unter → CSV (Trennzeichen-getrennt)“.</div>
   <label><input type="checkbox" id="rrep" style="width:auto"> bestehende Liste ersetzen (statt ergänzen)</label>
   <div class="btnrow"><label class="btn p">Datei importieren<input type="file" accept=".csv,.txt,text/csv,text/plain" onchange="importRidersFile(this)" hidden></label>
   <button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="tab='clock';render()">Per QR senden → Geräteabgleich</button></div></div>
-  <div class="card"><b>Fahrer:in hinzufügen</b><div style="display:flex;gap:8px;margin-top:8px"><input id="rn" placeholder="Nr." inputmode="numeric" style="width:90px"><input id="rm" placeholder="Name"><button class="btn p" onclick="addR()">+</button></div></div>
-  <details class="card"><summary><b>Liste einfügen</b></summary><div class="mut">Eine Zeile pro Fahrer:in, z. B. „12 Max Muster“ oder „12;Max Muster“ (aus Excel kopieren geht auch).</div><textarea id="rb" placeholder="12 Max Muster"></textarea><button class="btn" style="margin-top:8px" onclick="applyRiders(parseRiders($('#rb').value), $('#rrep').checked)">Übernehmen</button></details>
+  <div class="card"><b>Fahrer:in hinzufügen</b><div style="display:flex;gap:8px;margin-top:8px"><input id="rn" placeholder="Nr." inputmode="numeric" style="width:80px"><input id="rm" placeholder="Name"><select id="rgn" style="width:72px"><option value="">–</option><option value="M">M</option><option value="W">W</option></select><button class="btn p" onclick="addR()">+</button></div></div>
+  <details class="card"><summary><b>Liste einfügen</b></summary><div class="mut">Eine Zeile pro Fahrer:in, z. B. „12 Max Muster“ oder „12;Max Muster;m“ (aus Excel kopieren geht auch).</div><textarea id="rb" placeholder="12 Max Muster"></textarea><button class="btn" style="margin-top:8px" onclick="applyRiders(parseRiders($('#rb').value), $('#rrep').checked)">Übernehmen</button></details>
   ${list}
   ${R.length ? `<button class="btn d" onclick="if(armed('rall','Nochmal tippen: ALLE Fahrer:innen löschen')){delAllR()}">Alle Fahrer:innen löschen</button>` : ''}`;
 }
 function addR() {
   if (locked()) { lockMsg(); return; }
   const k = $('#rn').value.trim().replace(/[^\w-]/g, ''), n = $('#rm').value.trim();
-  if (!k) return; S.riders[k] = n; save(); render();
+  if (!k) return; S.riders[k] = n; const g = $('#rgn') ? $('#rgn').value : ''; if (g) S.rg[k] = g; else delete S.rg[k]; save(); render();
 }
-function delR(k) { if (locked()) { lockMsg(); return; } delete S.riders[k]; save(); render(); }
-function delAllR() { if (locked()) { lockMsg(); return; } S.riders = {}; save(); render(); }
+function delR(k) { if (locked()) { lockMsg(); return; } delete S.riders[k]; delete S.rg[k]; save(); render(); }
+function setG(k, v) { if (locked()) { lockMsg(); return; } if (v) S.rg[k] = v; else delete S.rg[k]; save(); render(); }
+function delAllR() { if (locked()) { lockMsg(); return; } S.riders = {}; S.rg = {}; save(); render(); }
 
 /* ---------- Stages ---------- */
 function viewStages() {
@@ -388,8 +394,8 @@ function viewSheet() {
 const SIM_NAMES = ['Anna Berger', 'Ben Keller', 'Clara Vogt', 'David Roth', 'Eva Lang', 'Felix Bauer', 'Greta Wolf', 'Hannes Maier', 'Ida Fuchs', 'Jonas Beck', 'Klara Sommer', 'Lukas Engel', 'Mia Horn', 'Noah Brandt', 'Olivia Haas', 'Paul Winter', 'Quirin Graf', 'Rosa Lehner', 'Simon Pohl', 'Tina Ernst', 'Uwe Kraus', 'Vera Lutz', 'Willi Arnold', 'Xenia Voigt'];
 function startSim() {
   const c = S.cfg;
-  S.sim = { bak: { riders: S.riders, e: S.e, stages: c.stages, sdesc: c.sdesc, ok: c.ok, lock: c.lock || null, stage: c.stage } };
-  S.riders = {}; SIM_NAMES.forEach((n, i) => S.riders[String(i + 1)] = n);
+  S.sim = { bak: { rg: S.rg, riders: S.riders, e: S.e, stages: c.stages, sdesc: c.sdesc, ok: c.ok, lock: c.lock || null, stage: c.stage } };
+  S.riders = {}; S.rg = {}; SIM_NAMES.forEach((n, i) => { S.riders[String(i + 1)] = n; S.rg[String(i + 1)] = 'WMWMWMWMWMWMWMWMMWMWMWMW'[i]; });
   S.e = {}; c.lock = null; c.stage = 0; c.ok = Object.assign({}, c.ok, { stages: true });
   c.stages = ['Stage 1 – Waldautobahn', 'Stage 2 – Wurzelpfad', 'Stage 3 – Steinfeld'];
   c.sdesc = ['2,1 km · 180 Hm bergab · schnell und flowig', '1,4 km · 120 Hm · eng, viele Wurzeln', '1,8 km · 150 Hm · technisch, Felsplatten'];
@@ -398,7 +404,7 @@ function startSim() {
 function endSim() {
   const b = S.sim && S.sim.bak; if (!b) return;
   const c = S.cfg;
-  S.riders = b.riders; S.e = b.e; c.stages = b.stages; c.sdesc = b.sdesc; c.ok = b.ok; c.lock = b.lock; c.stage = b.stage;
+  S.riders = b.riders; S.rg = b.rg || {}; S.e = b.e; c.stages = b.stages; c.sdesc = b.sdesc; c.ok = b.ok; c.lock = b.lock; c.stage = b.stage;
   S.sim = null; save(); tab = 'set'; render(); toast('Simulation beendet – Echtdaten wiederhergestellt');
 }
 function simBanner() {
@@ -407,7 +413,7 @@ function simBanner() {
 function simCard() {
   if (S.sim) return `<h3>Simulationsmodus</h3><div class="card"><div class="mut">Die Simulation läuft. Alles, was du jetzt erfasst, sind Testdaten.</div><div class="btnrow"><button class="btn d" onclick="if(armed('endsim2','Nochmal tippen: Simulation beenden und Testeinträge verwerfen')){endSim()}">Simulation beenden</button></div></div>`;
   const has = Object.keys(S.riders).length || Object.keys(S.e).length;
-  return `<h3>Simulationsmodus</h3><div class="card"><div class="mut">Legt 24 Fake-Fahrer:innen und 3 Stages an, damit du alles gefahrlos ausprobieren kannst, auch den Abgleich zwischen Geräten (dafür auf allen Geräten die Simulation starten). Deine echten Daten werden gesichert und beim Beenden wiederhergestellt. Testdaten lassen sich nicht mit Echtdaten mischen.</div><div class="btnrow"><button class="btn" onclick="${has ? "if(armed('startsim','Nochmal tippen: Simulation starten – Echtdaten werden gesichert')){startSim()}" : 'startSim()'}">Simulation starten</button></div></div>`;
+  return `<h3>Simulationsmodus</h3><div class="card"><div class="mut">Legt 24 Fake-Fahrer:innen (Männer und Frauen) und 3 Stages an, damit du alles gefahrlos ausprobieren kannst, auch den Abgleich zwischen Geräten (dafür auf allen Geräten die Simulation starten). Deine echten Daten werden gesichert und beim Beenden wiederhergestellt. Testdaten lassen sich nicht mit Echtdaten mischen.</div><div class="btnrow"><button class="btn" onclick="${has ? "if(armed('startsim','Nochmal tippen: Simulation starten – Echtdaten werden gesichert')){startSim()}" : 'startSim()'}">Simulation starten</button></div></div>`;
 }
 
 function viewSet() {

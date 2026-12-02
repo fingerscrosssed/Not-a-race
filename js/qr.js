@@ -58,8 +58,32 @@ let scanSt = null;
 function stopScan() { if (scanSt) { scanSt.run = false; if (scanSt.stream) scanSt.stream.getTracks().forEach(t => t.stop()); scanSt = null; } }
 const scanStatus = t => { const el = $('#scs'); if (el) el.innerHTML = t; };
 
+/* ---------- Alles abgleichen (geführter Ablauf) ----------
+   Beide Geräte gehen dieselben drei Schritte durch; Gerät A beginnt. Jeder Schritt nutzt die bestehenden QR-Funktionen. */
+let pair = null;
+const PAIR = [
+  { t: 'Uhr abgleichen', A: ['Zeigt den Zeit-QR, das andere Gerät scannt ihn.', 'QR zeigen', 'showTimeQR()'], B: ['Scannt den Zeit-QR von Gerät A. Die Uhr wird automatisch angeglichen.', 'QR scannen', 'scanTime()'] },
+  { t: 'Daten von A nach B', A: ['Sendet alle Daten, Gerät B empfängt sie.', 'Daten senden', "sendData('all')"], B: ['Empfängt die Daten von Gerät A.', 'Daten empfangen', 'receiveData()'] },
+  { t: 'Daten von B nach A', A: ['Empfängt die Daten von Gerät B.', 'Daten empfangen', 'receiveData()'], B: ['Sendet alle Daten, Gerät A empfängt sie.', 'Daten senden', "sendData('all')"] }
+];
+function pairStart(role) { pair = { role, step: 0 }; pairIntro(); }
+function pairIntro() {
+  const st = PAIR[pair.step], a = st[pair.role];
+  dialog(`<b>Alles abgleichen · Schritt ${pair.step + 1} von ${PAIR.length}</b>
+    <p><b>${st.t}</b></p><p>Dieses Gerät ist <b>Gerät ${pair.role}</b>. ${a[0]}</p>
+    <p class="mut">Erst auf „Los“ tippen, wenn das andere Gerät beim selben Schritt bereit ist.</p>
+    <div class="btnrow"><button class="btn p" onclick="closeOverlay();${a[2]}">Los: ${a[1]}</button><button class="btn" onclick="pairSkip()">Überspringen</button><button class="btn" onclick="pairEnd()">Beenden</button></div>`);
+}
+function pairDone() {
+  if (!pair) return;
+  if (++pair.step >= PAIR.length) { pair = null; closeOverlay(); toast('✓ Alles abgeglichen'); render(); return; }
+  pairIntro();
+}
+function pairSkip() { closeOverlay(); pairDone(); }
+function pairEnd() { pair = null; closeOverlay(); render(); }
+
 async function openScanner(title, onCode) {
-  openOverlay('scan', `<div class="ovh"><b>${esc(title)}</b><button class="btn" onclick="closeOverlay()">Abbrechen</button></div>
+  openOverlay('scan', `<div class="ovh"><b>${esc(title)}</b><button class="btn" onclick="closeOverlay();if(pair)pairIntro()">Abbrechen</button></div>
     <div class="vwrap"><video id="vid" playsinline muted autoplay></video><div class="aim"></div></div>
     <div class="c" id="scs" style="margin-top:10px">Kamera wird gestartet …</div>`);
   const st = scanSt = { run: true, stream: null };
@@ -130,11 +154,11 @@ function parseTimeQR(s) {
 function showTimeQR() {
   if (!lastPt()) { S.cfg.giver = true; save(); }
   const l = lastPt();
-  openOverlay('tqr', `<div class="ovh"><b>Zeit-QR · ${esc(S.cfg.dev)}</b><button class="btn" onclick="closeOverlay();render()">Schließen</button></div>
+  openOverlay('tqr', `<div class="ovh"><b>Zeit-QR · ${esc(S.cfg.dev)}</b>${pair ? '<button class="btn p" onclick="closeOverlay();pairDone()">Weiter ▶</button>' : '<button class="btn" onclick="closeOverlay();render()">Schließen</button>'}</div>
     <canvas id="qrc" class="qr"></canvas><div class="clock big c" id="qrt"></div>
     <div class="mut c">${l ? 'folgt ' + esc(nameOf(l.src)) : 'Dieses Gerät ist Zeitgeber'}</div>
     <div class="sdesc">Anderes Gerät: „Geräteabgleich → QR scannen“ und die Kamera ca. 2 s ruhig auf diesen Code halten. Bildschirm hell stellen.</div>
-    <div class="c"><button class="btn" onclick="closeOverlay();scanTime()">Stattdessen scannen</button></div>`);
+    ${pair ? '' : '<div class="c"><button class="btn" onclick="closeOverlay();scanTime()">Stattdessen scannen</button></div>'}`);
   const cv = $('#qrc');
   const loop = () => {
     if (ovKind !== 'tqr') return;
@@ -174,6 +198,7 @@ function finishMeasure(q, best) {
   S.names[q.id] = q.name; S.ver[q.id] = q.ver;
   if (rt < 0 || rt > 2000) {
     save();
+    if (pair) { dialog(`<b>Messung unplausibel</b><p>${esc(q.name)} scheint noch nicht mit diesem Gerät abgeglichen zu sein (Abweichung ${fS(rt)}). Ohne Messung geht es mit Schritt 3 weiter, der Abgleich ist dann etwas ungenauer.</p><div class="btnrow"><button class="btn p" onclick="pairDone()">Weiter</button><button class="btn" onclick="pairIntro()">Schritt wiederholen</button></div>`); return; }
     dialog(`<b>Messung unplausibel</b><p>${esc(q.name)} scheint nicht (mehr) mit diesem Gerät abgeglichen zu sein (Abweichung ${fS(rt)}).</p>
       <p>Bitte zuerst <b>${esc(q.name)}</b> den QR-Code dieses Geräts scannen lassen.</p>
       <div class="btnrow"><button class="btn p" onclick="closeOverlay();showTimeQR()">QR zeigen</button><button class="btn" onclick="closeOverlay();render()">Schließen</button></div>`);
@@ -182,6 +207,7 @@ function finishMeasure(q, best) {
   const lat = Math.round(rt / 2);
   S.lat[q.id] = { v: lat, at: Date.now() };
   save();
+  if (pair) { toast('Kameraverzögerung ca. ' + lat + ' ms'); pairDone(); return; }
   dialog(`<b>Kameraverzögerung gemessen</b><p>Zu <b>${esc(q.name)}</b>: ca. <b>${lat} ms</b>.</p>${verWarn(q)}
     <p>Jetzt <b>${esc(q.name)}</b> diesen QR-Code noch einmal scannen lassen. Dabei wird die Verzögerung herausgerechnet.</p>
     <div class="btnrow"><button class="btn p" onclick="closeOverlay();showTimeQR()">QR zeigen</button><button class="btn" onclick="closeOverlay();render()">Später</button></div>`);
@@ -194,13 +220,14 @@ function confirmSync(q, best) {
   const l = lastPt(), refChange = l && l.ref !== q.ref;
   const hasOwn = Object.values(S.e).some(e => e.did === S.cfg.id);
   pendSync = { m: best.m, off, ref: q.ref, src: q.id, how: 'qr', lat, at: Date.now(), name: q.name };
+  if (pair) { applySync(); return; }
   dialog(`<b>Uhr an ${esc(q.name)} anpassen?</b>${verWarn(q)}
     <p>Abweichung zur bisherigen Zeit: <b>${fS(diff)}</b><br>
     ${lat ? `inkl. Korrektur der Kameraverzögerung (${lat} ms)` : '<span class="mut">ohne Korrektur der Kameraverzögerung</span>'}</p>
     ${refChange ? `<p class="warn">⚠ Dieses Gerät folgte bisher einer anderen Zeitbasis (${esc(nameOf(l.src))}). Alle Geräte sollten demselben Zeitgeber folgen.</p>` : ''}
     ${hasOwn && !l ? '<p class="mut">Bereits erfasste Einträge dieses Geräts werden mit korrigiert.</p>' : ''}
     ${l && !refChange ? '<p class="mut">Zweiter Abgleich mit demselben Zeitgeber: Die Gangabweichung dazwischen wird aus allen Einträgen herausgerechnet.</p>' : ''}
-    <div class="btnrow"><button class="btn p" onclick="applySync()">Übernehmen</button><button class="btn" onclick="pendSync=null;closeOverlay();render()">Verwerfen</button></div>`);
+    <div class="btnrow"><button class="btn p" onclick="applySync()">Übernehmen</button><button class="btn" onclick="pendSync=null;closeOverlay();render();if(pair)pairIntro()">Verwerfen</button></div>`);
 }
 function applySync() {
   const p = pendSync; pendSync = null;
@@ -210,6 +237,7 @@ function applySync() {
   S.cfg.la = p.lat; S.cfg.giver = false;
   save(); closeOverlay();
   toast('Uhr abgeglichen'); render();
+  if (pair) pairDone();
 }
 
 /* ---------- Datenübertragung per QR-Serie ----------
@@ -221,7 +249,7 @@ async function sendData(what) {
   try { if ('CompressionStream' in window) { const z = await zip(bytes); if (z.length < bytes.length) { bytes = z; f = 'Z'; } } } catch (e) { f = 'P'; }
   const x = rid(4), cs = S.cfg.chunk, n = Math.max(1, Math.ceil(bytes.length / cs)), frames = [];
   for (let i = 0; i < n; i++) frames.push(['MD', x, i, n, f, b45enc(bytes.subarray(i * cs, (i + 1) * cs)), 'X'].join('/'));
-  openOverlay('send', `<div class="ovh"><b>${what === 'riders' ? 'Fahrer & Stages senden' : 'Alle Daten senden'}</b><button class="btn" onclick="closeOverlay();render()">Fertig</button></div>
+  openOverlay('send', `<div class="ovh"><b>${what === 'riders' ? 'Fahrer & Stages senden' : 'Alle Daten senden'}</b><button class="btn${pair ? ' p' : ''}" onclick="closeOverlay();${pair ? 'pairDone()' : 'render()'}">${pair ? 'Weiter ▶' : 'Fertig'}</button></div>
     <canvas id="qrc" class="qr"></canvas><div class="c big m" id="sfr"></div>
     <div class="sdesc">Anderes Gerät: „Geräteabgleich → QR-Daten empfangen“ und die Kamera ruhig auf die wechselnden Codes halten, bis alle ${n} empfangen sind.</div>
     <div class="btnrow" style="justify-content:center">
@@ -268,8 +296,10 @@ async function finishReceive(r) {
     const bytes = r.f === 'Z' ? await zip(all, true) : all;
     closeOverlay();
     importPayload(JSON.parse(new TextDecoder().decode(bytes)));
+    if (pair) pairDone();
   } catch (e) {
     closeOverlay();
     toast('Empfang fehlgeschlagen: ' + e.message);
+    if (pair) pairIntro();
   }
 }

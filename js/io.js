@@ -44,7 +44,8 @@ function splitLine(l, d) {
 }
 
 /* Erkennt Trennzeichen (; Tab ,) oder „Nr Name“ mit Leerzeichen, optionale Kopfzeile,
-   getrennte Vor-/Nachname-Spalten. Liefert [[startnr, name], …] */
+   getrennte Vor-/Nachname-Spalten, optional Geschlecht (m/w). Liefert [[startnr, name, geschlecht], …] */
+const normG = v => { const x = String(v || '').trim().toLowerCase(); return /^(m|männlich|maennlich|male|herren|herr|mann|boy|men)$/.test(x) ? 'M' : /^(w|f|weiblich|female|damen|dame|frau|girl|women)$/.test(x) ? 'W' : ''; };
 function parseRiders(text) {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
   if (!lines.length) return { list: [], skipped: 0 };
@@ -58,19 +59,21 @@ function parseRiders(text) {
   const h = rows[0].map(s => s.toLowerCase().replace(/[^a-zäöüß:#]/g, ''));
   const find = re => h.findIndex(s => re.test(s));
   let iNr = find(/^(nr|startnr|startnummer|nummer|bib|no|number|#)$/);
+  const iG = find(/^(geschlecht|gender|sex|klasse|kategorie|mw|wm|mf|fm)$/);
   const iVor = find(/^(vorname|firstname|first)$/), iNach = find(/^(nachname|familienname|lastname|last|surname)$/);
   const iName = find(/^(name|fahrer|fahrerin|fahrer:in|teilnehmer|teilnehmerin|teilnehmer:in|rider)$/);
-  const header = iNr >= 0 || iVor >= 0 || iNach >= 0 || iName >= 0 || !/\d/.test(rows[0][0] || '');
+  const header = iNr >= 0 || iVor >= 0 || iNach >= 0 || iName >= 0 || iG >= 0 || !/\d/.test(rows[0][0] || '');
   if (iNr < 0) iNr = 0;
   const list = []; let skipped = 0;
   for (const r of rows.slice(header ? 1 : 0)) {
     const bib = (r[iNr] || '').replace(/\s+/g, '').replace(/[^\w-]/g, '');
     if (!bib) { skipped++; continue; }
-    let name;
+    let name, g = iG >= 0 ? normG(r[iG]) : '', rr = r;
+    if (iG < 0 && r.length >= 3 && normG(r[r.length - 1])) { g = normG(r[r.length - 1]); rr = r.slice(0, -1); }
     if (iVor >= 0 || iNach >= 0) name = [r[iVor], r[iNach]].filter(Boolean).join(' ');
     else if (iName >= 0) name = r[iName] || '';
-    else name = r.filter((_, i) => i !== iNr).filter(Boolean).join(' ');
-    list.push([bib, name.trim()]);
+    else name = rr.filter((_, i) => i !== iNr && i !== iG).filter(Boolean).join(' ');
+    list.push([bib, name.trim(), g]);
   }
   return { list, skipped };
 }
@@ -78,9 +81,9 @@ function parseRiders(text) {
 function applyRiders(res, replace) {
   if (locked()) { lockMsg(); return; }
   if (!res.list.length) { toast('Keine Fahrer:innen erkannt'); return; }
-  if (replace) S.riders = {};
+  if (replace) { S.riders = {}; S.rg = {}; }
   let neu = 0, chg = 0;
-  for (const [b, n] of res.list) { if (!(b in S.riders)) neu++; else if (S.riders[b] !== n) chg++; S.riders[b] = n; }
+  for (const [b, n, g] of res.list) { if (!(b in S.riders)) neu++; else if (S.riders[b] !== n) chg++; S.riders[b] = n; if (g) S.rg[b] = g; }
   save();
   toast(`${res.list.length} übernommen (${neu} neu, ${chg} geändert)${res.skipped ? ` · ${res.skipped} Zeilen ohne Nr. übersprungen` : ''}`);
   render();
@@ -92,7 +95,7 @@ async function importRidersFile(input) {
 function exportRiders() {
   const R = Object.keys(S.riders).sort(cmpB);
   if (!R.length) { toast('Liste ist leer'); return; }
-  saveFile(`teilnehmer_${stamp()}.csv`, csv([['Startnummer', 'Name'], ...R.map(k => [k, S.riders[k]])]), 'text/csv');
+  saveFile(`teilnehmer_${stamp()}.csv`, csv([['Startnummer', 'Name', 'Geschlecht'], ...R.map(k => [k, S.riders[k], S.rg[k] || ''])]), 'text/csv');
 }
 
 /* ---------- Ergebnisse & Einträge ---------- */
@@ -117,12 +120,18 @@ function results(by = 'tot') {
     return { b, per, tot: ok ? tot : null, n: ok, conf };
   }).sort(rcmp(by));
 }
+const GL = { M: 'Männer', W: 'Frauen', '': 'Ohne Angabe' };
+/* Teilt eine sortierte Ergebnisliste nach Geschlecht. Ohne jede Angabe bleibt es eine einzige Liste (label ''). */
+function groupRes(R) {
+  if (!R.some(r => S.rg[r.b])) return [{ key: '', label: '', rows: R }];
+  return ['W', 'M', ''].map(k => ({ key: k, label: GL[k], rows: R.filter(r => (S.rg[r.b] || '') === k) })).filter(g => g.rows.length);
+}
 function resultsCsv() {
   const H = stages();
-  const rows = [['Rang', 'Startnummer', 'Name', ...H.flatMap(s => [s, s + ' (s)']), 'Gesamt', 'Gesamt (s)', 'Stages gewertet', 'Prüfen']];
-  results('tot').forEach((r, i) => rows.push([r.n === H.length ? i + 1 : '', r.b, nm(r.b),
+  const rows = [['Klasse', 'Rang', 'Startnummer', 'Name', ...H.flatMap(s => [s, s + ' (s)']), 'Gesamt', 'Gesamt (s)', 'Stages gewertet', 'Prüfen']];
+  groupRes(results('tot')).forEach(g => g.rows.forEach((r, i) => rows.push([g.label, r.n === H.length ? i + 1 : '', r.b, nm(r.b),
     ...r.per.flatMap(d => d == null ? ['', ''] : [fD(d), sec(d)]),
-    r.tot == null ? '' : fD(r.tot), r.tot == null ? '' : sec(r.tot), r.n + '/' + H.length, r.conf ? 'ja' : '']));
+    r.tot == null ? '' : fD(r.tot), r.tot == null ? '' : sec(r.tot), r.n + '/' + H.length, r.conf ? 'ja' : ''])));
   return csv(rows);
 }
 function exportResults() { saveFile(`ergebnisse_${stamp()}.csv`, resultsCsv(), 'text/csv'); }
