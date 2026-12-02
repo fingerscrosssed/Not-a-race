@@ -85,3 +85,4 @@ th{cursor:pointer}.rt{font-size:12px;table-layout:auto}.rt th,.rt td{padding:5px
 .card.guide{border:1px dashed var(--bd);background:transparent}.card.guide .seclabel{color:var(--mut)}
 .setuphead{margin:34px 0 10px;padding:14px;border-radius:14px;background:var(--ac);color:#fff}.setuphead b{display:block;font-size:22px}.setuphead .seclabel{opacity:.8}
 .simbar{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#7b1fa2;color:#fff;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:13px}.simbar button{background:#fff;color:#7b1fa2;border:0;border-radius:8px;padding:6px 10px;font-weight:700}
+.gtag{font-weight:700;color:var(--mut)}.gsel{width:auto;padding:4px 6px}
