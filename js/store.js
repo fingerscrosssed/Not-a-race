@@ -1,6 +1,6 @@
 'use strict';
 /* WATCH THE GATE – Zustand, Persistenz, Formatierung, Zusammenführen */
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.6.0';
 const KEY = 'mtbzeit2';
 
 const $ = s => document.querySelector(s);
@@ -27,7 +27,8 @@ function freshState() {
     names: {},   // Geräte-ID -> Gerätename
     lat: {},     // Geräte-ID -> { v: gemessene Latenz ms, at }
     ver: {},     // Geräte-ID -> Softwareversion (aus Zeit-QR)
-    jumps: []    // erkannte Systemuhr-Sprünge
+    jumps: [],   // erkannte Systemuhr-Sprünge
+    sim: null    // Simulationsmodus: { bak } = gesicherte Echtdaten
   };
 }
 
@@ -70,7 +71,7 @@ function ago(ms) {
 
 /* ---------- Übertragungsformat ---------- */
 function payload(what) {
-  const base = { k: 'mtb', v: 2, app: APP_VERSION, what, from: S.cfg.id, stages: S.cfg.stages, sdesc: S.cfg.sdesc, riders: S.riders, names: S.names };
+  const base = { k: 'mtb', v: 2, sim: !!S.sim, app: APP_VERSION, what, from: S.cfg.id, stages: S.cfg.stages, sdesc: S.cfg.sdesc, riders: S.riders, names: S.names };
   return what === 'riders' ? base : Object.assign(base, { e: S.e, clk: S.clk });
 }
 
@@ -90,6 +91,7 @@ function raceDiffers(inc) {
 }
 function merge(inc) {
   if (!inc || inc.k !== 'mtb') throw new Error('Keine Daten von WATCH THE GATE');
+  if (!!inc.sim !== !!S.sim) throw new Error(S.sim ? 'Simulationsmodus: Echtdaten werden nicht übernommen' : 'Diese Daten stammen aus dem Simulationsmodus und werden nicht übernommen');
   let n = 0, u = 0, r = 0;
   const wasLocked = locked(), held = wasLocked && raceDiffers(inc), hasRace = Object.keys(inc.riders || {}).length > 0;
   if (!wasLocked) (inc.stages || []).forEach((s, i) => {

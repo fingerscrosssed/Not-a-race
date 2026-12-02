@@ -80,3 +80,8 @@ th{cursor:pointer}.rt{font-size:12px;table-layout:auto}.rt th,.rt td{padding:5px
 .nudge{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;gap:8px;align-items:center;background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px}.nudge b{flex:1}.hasnudge main{padding-bottom:90px}
 .lockcard{border:2px solid var(--wa);background:rgba(200,140,0,.12)}.sheet{display:none}
 @media print{nav,.ov,main>*:not(.sheet){display:none!important}.sheet{display:block}body{background:#fff;color:#000}td,th{border:1px solid #000;height:26px}}
+
+.seclabel{font-size:11px;font-weight:800;letter-spacing:.12em;margin-bottom:4px}
+.card.guide{border:1px dashed var(--bd);background:transparent}.card.guide .seclabel{color:var(--mut)}
+.setuphead{margin:34px 0 10px;padding:14px;border-radius:14px;background:var(--ac);color:#fff}.setuphead b{display:block;font-size:22px}.setuphead .seclabel{opacity:.8}
+.simbar{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#7b1fa2;color:#fff;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:13px}.simbar button{background:#fff;color:#7b1fa2;border:0;border-radius:8px;padding:6px 10px;font-weight:700}

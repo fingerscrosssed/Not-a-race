@@ -135,6 +135,7 @@ function installHint() {
 
 /* ---------- Funktionserklärung (vor der Einrichtung) ---------- */
 const IC = {
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M12 7v7M9 11.5l3 3 3-3M10.5 18.5h3"/>',
   list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 17.5h4"/>',
   clock: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9v4.5l3 2M9.5 2.5h5"/>',
   flag: '<path d="M6 21V3"/><path d="M6 4h13v9H6zM10.3 4v9M14.7 4v9M6 8.5h13"/>',
@@ -144,12 +145,13 @@ const IC = {
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 function howTo() {
   const st = [
+    ['phone', 'Als App installieren', 'Einmalig mit Internet öffnen und zum Home-Bildschirm hinzufügen – danach läuft alles offline.'],
     ['list', 'Fahrer &amp; Stages festlegen', 'Startnummern mit Namen und die Stages anlegen.'],
-    ['clock', 'Uhren &amp; Renndaten abgleichen', 'Nicht nur die Uhren: Alle Geräte werden per QR-Code auf dieselbe Uhrzeit gebracht und bekommen dieselben Fahrer &amp; Stages. Danach sind die Renndaten gesperrt.'],
+    ['clock', 'Uhren &amp; Renndaten abgleichen', 'Alle Geräte werden per QR-Code auf dieselbe Uhrzeit gebracht und bekommen dieselben Fahrer &amp; Stages. Danach sind die Renndaten gesperrt.'],
     ['flag', 'Racen &amp; timen', 'Ein Gerät erfasst die Starts, eines die Ziele – einfach die Startnummer antippen.'],
     ['swap', 'Nochmal abgleichen &amp; Daten austauschen', 'Uhren erneut abgleichen, dann die Zeiten der Geräte zusammenführen und die Ergebnisse ansehen.']
   ];
-  return `<div class="card"><b>So funktioniert WATCH THE GATE</b>${st.map(([i, t, d], k) => `<div class="how"><div class="ic">${ico(i)}</div><div><span class="n">SCHRITT ${k + 1}</span><b>${t}</b><span class="mut">${d}</span></div></div>`).join('')}
+  return `<div class="card guide"><div class="seclabel">ANLEITUNG</div><b>So funktioniert WATCH THE GATE</b>${st.map(([i, t, d], k) => `<div class="how"><div class="ic">${ico(i)}</div><div><span class="n">SCHRITT ${k + 1}</span><b>${t}</b><span class="mut">${d}</span></div></div>`).join('')}
   <div class="offline"><div class="ic">${ico('nowifi')}</div><div><b>Alles läuft ohne Internet.</b><span class="mut">Die App arbeitet komplett offline, die Daten bleiben auf dem Gerät. Netz brauchst du nur einmal vorab zum Laden der App – und optional, um Ergebnisse zu verschicken.</span></div></div></div>`;
 }
 
@@ -170,7 +172,7 @@ function wizDev() {
 function viewWizard() {
   const c = S.cfg, st = setupSteps(), nR = Object.keys(S.riders).length, l = lastPt(), left = st.filter(s => !s.ok).length;
   const card = (i, title, body) => `<div class="card step${st[i].ok ? ' ok' : ''}"><div class="stepn">${st[i].ok ? '✓' : i + 1}</div><div style="flex:1;min-width:0"><b>${title}</b>${body}</div></div>`;
-  return `${installHint()}${howTo()}<div class="card"><b>Einrichtung</b><div class="mut">Vor dem ersten Eintrag alle Punkte einmal durchgehen, damit nichts vergessen wird. Noch offen: ${left} von ${st.length}.</div></div>
+  return `${howTo()}<div class="setuphead"><div class="seclabel">JETZT DRAN</div><b>Einrichtung</b><div>Vor dem ersten Eintrag alle Punkte einmal durchgehen, damit nichts vergessen wird. Noch offen: ${left} von ${st.length}.</div></div>
   ${card(0, 'Gerätename', `<div class="mut">Damit die Geräte in den Daten unterscheidbar sind, z. B. „Start“ oder „Ziel“.</div><input id="wdev" value="${esc(c.dev)}" style="margin-top:6px"><div class="btnrow"><button class="btn p" onclick="wizDev()">Name übernehmen</button></div>`)}
   ${card(1, 'Stages', `<div class="mut">${stages().map(esc).join(' · ')}</div>${S.cfg.lock ? `<div class="mut">🔒 abgeglichen und gesperrt</div>` : `<div class="btnrow"><button class="btn" onclick="tab='race';render()">Stages bearbeiten</button><button class="btn p" onclick="S.cfg.ok.stages=true;save();render()">Passt so</button></div>`}`)}
   ${card(2, 'Fahrer:innen', `<div class="mut">${nR ? nR + ' eingetragen' : 'Noch keine eingetragen.'}</div>${S.cfg.lock ? `<div class="mut">🔒 abgeglichen und gesperrt</div>` : ''}<div class="btnrow">${S.cfg.lock ? '' : `<button class="btn p" onclick="tab='race';render()">Eintragen / importieren</button>`}${nR ? '' : `<button class="btn" onclick="if(armed('norid','Nochmal tippen: ohne Fahrerliste weiter')){S.cfg.ok.noRiders=true;save();render()}">Ohne Liste</button>`}</div>`)}
@@ -363,6 +365,32 @@ function viewData() {
 }
 
 /* ---------- Setup ---------- */
+/* ---------- Simulationsmodus ---------- */
+const SIM_NAMES = ['Anna Berger', 'Ben Keller', 'Clara Vogt', 'David Roth', 'Eva Lang', 'Felix Bauer', 'Greta Wolf', 'Hannes Maier', 'Ida Fuchs', 'Jonas Beck', 'Klara Sommer', 'Lukas Engel', 'Mia Horn', 'Noah Brandt', 'Olivia Haas', 'Paul Winter', 'Quirin Graf', 'Rosa Lehner', 'Simon Pohl', 'Tina Ernst', 'Uwe Kraus', 'Vera Lutz', 'Willi Arnold', 'Xenia Voigt'];
+function startSim() {
+  const c = S.cfg;
+  S.sim = { bak: { riders: S.riders, e: S.e, stages: c.stages, sdesc: c.sdesc, ok: c.ok, lock: c.lock || null, stage: c.stage } };
+  S.riders = {}; SIM_NAMES.forEach((n, i) => S.riders[String(i + 1)] = n);
+  S.e = {}; c.lock = null; c.stage = 0; c.ok = Object.assign({}, c.ok, { stages: true });
+  c.stages = ['Stage 1 – Waldautobahn', 'Stage 2 – Wurzelpfad', 'Stage 3 – Steinfeld'];
+  c.sdesc = ['2,1 km · 180 Hm bergab · schnell und flowig', '1,4 km · 120 Hm · eng, viele Wurzeln', '1,8 km · 150 Hm · technisch, Felsplatten'];
+  save(); tab = 'cap'; render(); toast('Simulation gestartet – Echtdaten sind gesichert');
+}
+function endSim() {
+  const b = S.sim && S.sim.bak; if (!b) return;
+  const c = S.cfg;
+  S.riders = b.riders; S.e = b.e; c.stages = b.stages; c.sdesc = b.sdesc; c.ok = b.ok; c.lock = b.lock; c.stage = b.stage;
+  S.sim = null; save(); tab = 'set'; render(); toast('Simulation beendet – Echtdaten wiederhergestellt');
+}
+function simBanner() {
+  return S.sim ? `<div class="simbar"><span><b>SIMULATION</b> · Testdaten, werden beim Beenden verworfen. Nur mit Geräten im Simulationsmodus abgleichen.</span><button onclick="if(armed('endsim','Nochmal tippen: Simulation beenden und alle Testeinträge verwerfen')){endSim()}">Beenden</button></div>` : '';
+}
+function simCard() {
+  if (S.sim) return `<h3>Simulationsmodus</h3><div class="card"><div class="mut">Die Simulation läuft. Alles, was du jetzt erfasst, sind Testdaten.</div><div class="btnrow"><button class="btn d" onclick="if(armed('endsim2','Nochmal tippen: Simulation beenden und Testeinträge verwerfen')){endSim()}">Simulation beenden</button></div></div>`;
+  const has = Object.keys(S.riders).length || Object.keys(S.e).length;
+  return `<h3>Simulationsmodus</h3><div class="card"><div class="mut">Legt 24 Fake-Fahrer:innen und 3 Stages an, damit du alles gefahrlos ausprobieren kannst, auch den Abgleich zwischen Geräten (dafür auf allen Geräten die Simulation starten). Deine echten Daten werden gesichert und beim Beenden wiederhergestellt. Testdaten lassen sich nicht mit Echtdaten mischen.</div><div class="btnrow"><button class="btn" onclick="${has ? "if(armed('startsim','Nochmal tippen: Simulation starten – Echtdaten werden gesichert')){startSim()}" : 'startSim()'}">Simulation starten</button></div></div>`;
+}
+
 function viewSet() {
   const c = S.cfg;
   return `<div class="card"><label>Gerätename</label><input value="${esc(c.dev)}" onchange="S.cfg.dev=this.value.trim()||S.cfg.dev;S.names[S.cfg.id]=S.cfg.dev;save();render()">
@@ -374,7 +402,7 @@ function viewSet() {
   <div class="row"><span>Bildschirm anlassen möglich</span><span>${'wakeLock' in navigator ? '✓' : `<span class="warn">nein${isIOS ? ' – iOS: Einstellungen → Anzeige → Automatische Sperre → Nie' : ''}</span>`}</span></div>
   <div class="row"><span>Einträge / Fahrer:innen</span><span>${Object.keys(S.e).length} / ${Object.keys(S.riders).length}</span></div>
   <div class="row"><span>Version</span><span class="m">${APP_VERSION}</span></div></div>
-  ${S.cfg.lock ? `<h3>Fahrer &amp; Stages entsperren</h3><div class="card"><div class="mut">Nur im Notfall, z. B. bei einem Tippfehler im Namen. Danach Fahrer &amp; Stages auf ALLEN Geräten neu abgleichen, sonst weichen die Daten ab.</div><div class="btnrow"><button class="btn d" onclick="if(armed('unlock','Nochmal tippen: Sperre aufheben')){S.cfg.lock=null;save();render()}">Sperre aufheben</button></div></div>` : ''}<h3>Zurücksetzen</h3><div class="card"><div class="mut">Vorher ein Backup machen („Daten“).</div><div class="btnrow">
+  ${S.cfg.lock ? `<h3>Fahrer &amp; Stages entsperren</h3><div class="card"><div class="mut">Nur im Notfall, z. B. bei einem Tippfehler im Namen. Danach Fahrer &amp; Stages auf ALLEN Geräten neu abgleichen, sonst weichen die Daten ab.</div><div class="btnrow"><button class="btn d" onclick="if(armed('unlock','Nochmal tippen: Sperre aufheben')){S.cfg.lock=null;save();render()}">Sperre aufheben</button></div></div>` : ''}${simCard()}<h3>Zurücksetzen</h3><div class="card"><div class="mut">Vorher ein Backup machen („Daten“).</div><div class="btnrow">
   <button class="btn d" onclick="if(armed('wipe','Nochmal tippen: ALLE Einträge löschen')){S.e={};save();render()}">Alle Einträge löschen</button>
   <button class="btn d" onclick="if(armed('reset','Nochmal tippen: ALLES löschen (Einträge, Fahrer, Uhr)')){localStorage.removeItem(KEY);location.reload()}">Alles zurücksetzen</button></div></div>`;
 }
@@ -388,8 +416,8 @@ function render() {
     + tabs.map(bt).join('') + `<button class="${mo ? 'on' : ''}" onclick="menu=!menu;render()">${menu ? '✕' : '⋯'} ${mo ? mo[1] : 'Mehr'}</button>`
     + (menu ? `<div class="menu">${more.map(bt).join('')}</div>` : '');
   const A = $('#app');
-  if (editId && S.e[editId]) A.innerHTML = viewEdit();
-  else A.innerHTML = { cap: viewCap, res: viewRes, clock: viewClock, race: viewRace, data: viewData, set: viewSet }[tab]();
+  if (editId && S.e[editId]) A.innerHTML = simBanner() + viewEdit();
+  else A.innerHTML = simBanner() + { cap: viewCap, res: viewRes, clock: viewClock, race: viewRace, data: viewData, set: viewSet }[tab]();
   tick(); updateWake();
 }
 function tick() {
