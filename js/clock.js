@@ -53,7 +53,7 @@ function clockWatch() {
       S.cfg.J += j;
       S.jumps.push({ at: Date.now(), m: mNow(), j: Math.round(j) });
       save();
-      toast(`⚠ Systemuhr sprang um ${fS(j)} – ausgeglichen (siehe „Abgleich“)`);
+      toast(`⚠ Systemuhr sprang um ${fS(j)} – ausgeglichen (siehe „Geräteabgleich“)`);
       if (typeof render === 'function' && tab === 'clock') render();
     }
   }

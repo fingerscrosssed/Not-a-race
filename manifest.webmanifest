@@ -1,7 +1,7 @@
 {
-  "name": "MTB Zeitmessung",
-  "short_name": "MTB Zeit",
-  "description": "Zeitmessung für MTB-Rennen mit getrennten Start- und Zielgeräten, offline.",
+  "name": "WATCH THE GATE",
+  "short_name": "WATCH THE GATE",
+  "description": "Race-Zeitmessung mit getrennten Start- und Zielgeräten, komplett offline.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

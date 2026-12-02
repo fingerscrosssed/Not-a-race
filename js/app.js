@@ -1,5 +1,5 @@
 'use strict';
-/* MTB Zeitmessung – Oberfläche */
+/* WATCH THE GATE – Oberfläche */
 let tab = 'cap', editId = null, menu = false, lastNew = '', cur = 0, rsort = 'tot', listOpen = false;
 let swArm = false, swT, dupK = '', dupT, dupM = 0, persisted = null, updReg = null, wantReload = false;
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -14,7 +14,7 @@ function armed(k, msg) {
 }
 function toast(t) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = t;
-  document.body.appendChild(d); setTimeout(() => d.remove(), 2200);
+  document.body.appendChild(d); setTimeout(() => d.remove(), Math.max(2200, t.length * 60));
 }
 
 /* ---------- Overlay (QR, Kamera, Dialoge) ---------- */
@@ -72,10 +72,11 @@ function wakeBadge() {
 document.addEventListener('visibilitychange', updateWake);
 
 /* ---------- Erfassen ---------- */
-function record(bib) {
+function again(bib) { record(bib, true); }
+function record(bib, force) {
   let m = takeStamp();
   const type = S.cfg.role, st = S.cfg.stage;
-  if (bib && act().some(x => x.bib === bib && x.type === type && x.stage === st)) {
+  if (!force && bib && act().some(x => x.bib === bib && x.type === type && x.stage === st)) {
     const k = bib + '|' + type + '|' + st;
     if (dupK !== k) {
       dupK = k; dupM = m; clearTimeout(dupT); dupT = setTimeout(() => dupK = '', 4000);
@@ -132,11 +133,31 @@ function installHint() {
     <button class="btn" style="margin-top:6px" onclick="S.cfg.hideHint=true;save();render()">Ausblenden</button></div>`;
 }
 
+/* ---------- Funktionserklärung (vor der Einrichtung) ---------- */
+const IC = {
+  list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 17.5h4"/>',
+  clock: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9v4.5l3 2M9.5 2.5h5"/>',
+  flag: '<path d="M6 21V3"/><path d="M6 4h13v9H6zM10.3 4v9M14.7 4v9M6 8.5h13"/>',
+  swap: '<path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/>',
+  nowifi: '<path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.5 16a6 6 0 0 1 7 0"/><path d="M12 19.5h.01M3 3l18 18"/>'
+};
+const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+function howTo() {
+  const st = [
+    ['list', 'Fahrer &amp; Stages festlegen', 'Startnummern mit Namen und die Stages anlegen.'],
+    ['clock', 'Uhren &amp; Renndaten abgleichen', 'Nicht nur die Uhren: Alle Geräte werden per QR-Code auf dieselbe Uhrzeit gebracht und bekommen dieselben Fahrer &amp; Stages. Danach sind die Renndaten gesperrt.'],
+    ['flag', 'Racen &amp; timen', 'Ein Gerät erfasst die Starts, eines die Ziele – einfach die Startnummer antippen.'],
+    ['swap', 'Nochmal abgleichen &amp; Daten austauschen', 'Uhren erneut abgleichen, dann die Zeiten der Geräte zusammenführen und die Ergebnisse ansehen.']
+  ];
+  return `<div class="card"><b>So funktioniert WATCH THE GATE</b>${st.map(([i, t, d], k) => `<div class="how"><div class="ic">${ico(i)}</div><div><span class="n">SCHRITT ${k + 1}</span><b>${t}</b><span class="mut">${d}</span></div></div>`).join('')}
+  <div class="offline"><div class="ic">${ico('nowifi')}</div><div><b>Alles läuft ohne Internet.</b><span class="mut">Die App arbeitet komplett offline, die Daten bleiben auf dem Gerät. Netz brauchst du nur einmal vorab zum Laden der App – und optional, um Ergebnisse zu verschicken.</span></div></div></div>`;
+}
+
 /* ---------- Einrichtung (erscheint, solange noch keine Einträge existieren) ---------- */
 function setupSteps() {
   const c = S.cfg, nR = Object.keys(S.riders).length;
   return [
-    { ok: !!c.ok.dev }, { ok: !!c.ok.stages }, { ok: nR > 0 || !!c.ok.noRiders },
+    { ok: !!c.ok.dev }, { ok: !!c.ok.stages || !!c.lock }, { ok: nR > 0 || !!c.ok.noRiders },
     { ok: !!lastPt() || !!c.giver }, { ok: !!c.modeSet }
   ];
 }
@@ -149,11 +170,11 @@ function wizDev() {
 function viewWizard() {
   const c = S.cfg, st = setupSteps(), nR = Object.keys(S.riders).length, l = lastPt(), left = st.filter(s => !s.ok).length;
   const card = (i, title, body) => `<div class="card step${st[i].ok ? ' ok' : ''}"><div class="stepn">${st[i].ok ? '✓' : i + 1}</div><div style="flex:1;min-width:0"><b>${title}</b>${body}</div></div>`;
-  return `${installHint()}<div class="card"><b>Einrichtung</b><div class="mut">Vor dem ersten Eintrag alle Punkte einmal durchgehen, damit nichts vergessen wird. Noch offen: ${left} von ${st.length}.</div></div>
+  return `${installHint()}${howTo()}<div class="card"><b>Einrichtung</b><div class="mut">Vor dem ersten Eintrag alle Punkte einmal durchgehen, damit nichts vergessen wird. Noch offen: ${left} von ${st.length}.</div></div>
   ${card(0, 'Gerätename', `<div class="mut">Damit die Geräte in den Daten unterscheidbar sind, z. B. „Start“ oder „Ziel“.</div><input id="wdev" value="${esc(c.dev)}" style="margin-top:6px"><div class="btnrow"><button class="btn p" onclick="wizDev()">Name übernehmen</button></div>`)}
-  ${card(1, 'Stages', `<div class="mut">${stages().map(esc).join(' · ')}</div><div class="btnrow"><button class="btn" onclick="tab='race';render()">Stages bearbeiten</button><button class="btn p" onclick="S.cfg.ok.stages=true;save();render()">Passt so</button></div>`)}
-  ${card(2, 'Fahrer:innen', `<div class="mut">${nR ? nR + ' eingetragen' : 'Noch keine eingetragen.'}</div><div class="btnrow"><button class="btn p" onclick="tab='race';render()">Eintragen / importieren</button>${nR ? '' : `<button class="btn" onclick="if(armed('norid','Nochmal tippen: ohne Fahrerliste weiter')){S.cfg.ok.noRiders=true;save();render()}">Ohne Liste</button>`}</div>`)}
-  ${card(3, 'Uhr abgleichen', `<div class="mut">${l ? 'Abgeglichen mit ' + esc(nameOf(l.src)) : c.giver ? 'Dieses Gerät ist Zeitgeber.' : 'Noch nicht abgeglichen: entweder QR zeigen (Zeitgeber) oder den QR des Zeitgebers scannen.'}</div><div class="btnrow"><button class="btn p" onclick="tab='clock';render()">Zum Abgleich</button></div>`)}
+  ${card(1, 'Stages', `<div class="mut">${stages().map(esc).join(' · ')}</div>${S.cfg.lock ? `<div class="mut">🔒 abgeglichen und gesperrt</div>` : `<div class="btnrow"><button class="btn" onclick="tab='race';render()">Stages bearbeiten</button><button class="btn p" onclick="S.cfg.ok.stages=true;save();render()">Passt so</button></div>`}`)}
+  ${card(2, 'Fahrer:innen', `<div class="mut">${nR ? nR + ' eingetragen' : 'Noch keine eingetragen.'}</div>${S.cfg.lock ? `<div class="mut">🔒 abgeglichen und gesperrt</div>` : ''}<div class="btnrow">${S.cfg.lock ? '' : `<button class="btn p" onclick="tab='race';render()">Eintragen / importieren</button>`}${nR ? '' : `<button class="btn" onclick="if(armed('norid','Nochmal tippen: ohne Fahrerliste weiter')){S.cfg.ok.noRiders=true;save();render()}">Ohne Liste</button>`}</div>`)}
+  ${card(3, 'Uhren &amp; Renndaten abgleichen', `<div class="mut">${l ? 'Abgeglichen mit ' + esc(nameOf(l.src)) : c.giver ? 'Dieses Gerät ist Zeitgeber.' : 'Noch nicht abgeglichen: entweder QR zeigen (Zeitgeber) oder den QR des Zeitgebers scannen.'}</div><div class="btnrow"><button class="btn p" onclick="tab='clock';render()">Zum Geräteabgleich</button></div>`)}
   ${card(4, 'Start oder Ziel', `<div class="mut">${c.modeSet ? 'Dieses Gerät erfasst: ' + (c.role === 'S' ? 'START' : 'ZIEL') : 'Was erfasst dieses Gerät?'}</div><div class="pick"><button style="background:var(--ac)" onclick="setMode('S')">START</button><button style="background:var(--ac2)" onclick="setMode('F')">ZIEL</button></div>`)}
   <div class="btnrow"><button class="btn d" onclick="if(armed('skipsetup','Nochmal tippen: Einrichtung überspringen')){S.cfg.ok.skip=true;save();render()}">Einrichtung überspringen</button></div>`;
 }
@@ -166,7 +187,7 @@ function viewCap() {
 function viewListBox() {
   return `<details class="listbox" ${listOpen ? 'open' : ''} ontoggle="listOpen=this.open"><summary><b>Alle Einträge (${Object.keys(S.e).length})</b></summary>${viewList()}</details>`;
 }
-function viewRace() { return `<h3>Stages</h3>${viewStages()}<h3>Fahrer:innen</h3>${viewRiders()}`; }
+function viewRace() { return `${lockBanner()}<h3>Stages</h3>${viewStages()}<h3>Fahrer:innen</h3>${viewRiders()}`; }
 function viewCapMain() {
   const c = S.cfg, r = c.role, st = c.stage, sl = lastNew; lastNew = '';
   if (!setupDone() && !Object.keys(S.e).length) return viewWizard();
@@ -184,10 +205,10 @@ function viewCapMain() {
   <div class="btnrow" style="justify-content:center"><button class="btn" onclick="nav(-1)" ${P.length < 3 ? 'disabled' : ''}>◀ zurück</button><button class="btn" onclick="nav(1)" ${P.length < 3 ? 'disabled' : ''}>weiter ▶</button></div>
   <div class="mut" style="text-align:center;margin-top:6px">Zwei Nummern zur Wahl – antippen = ${lab} erfassen · ${cur + 1}${P.length > 1 ? '–' + Math.min(cur + 2, P.length) : ''} von ${P.length} offen</div>
   <h3>Noch nicht ${r === 'S' ? 'gestartet' : 'im Ziel'} · ${P.length}</h3><div class="chips">${P.map((q, i) => `<button class="chip${par(q)}${i === cur || i === cur + 1 ? ' sel' : ''}" onclick="front(${ja(q)})">${esc(q)}</button>`).join('')}</div>`
-    : `<div class="card mut" style="text-align:center;margin-top:10px">${Object.keys(S.riders).length ? 'Alle Nummern erfasst ✓' : 'Noch keine Fahrer:innen – unter „Mehr → Renndaten“ anlegen oder importieren, oder unten eine Nummer eintippen.'}</div>`}
+    : `<div class="card mut" style="text-align:center;margin-top:10px">${Object.keys(S.riders).length ? 'Alle Nummern erfasst ✓' : 'Noch keine Fahrer:innen – unter „Mehr → Fahrer &amp; Stages“ anlegen oder importieren, oder unten eine Nummer eintippen.'}</div>`}
   <details style="margin-top:10px"><summary class="mut">Nummer nicht in der Liste?</summary><div style="display:flex;gap:8px;margin-top:8px"><input id="mb" placeholder="Nr." inputmode="numeric"><button class="btn p" ${tapAttr} onclick="record($('#mb').value.trim())">Erfassen</button><button class="btn" ${tapAttr} onclick="record('')">Ohne Nr.</button></div></details>
   <div style="margin-top:10px"><button class="btn d" onclick="undo()">Letzten Eintrag rückgängig</button></div>
-  <h3>${lab} erfasst · ${esc(stages()[st])} · ${D.length}</h3><div class="card">${D.map(e => `<div class="row${e.id === sl ? ' slide' : ''}"><span class="plate${par(e.bib)}">${esc(e.bib) || '?'}</span><span style="flex:1;min-width:0">${esc(nm(e.bib))}${cnt[e.bib] > 1 ? ' <b class="warn">⚠ ' + cnt[e.bib] + '×</b>' : ''}</span><span class="m">${fT(T(e))}</span><button class="btn" onclick="editId=${ja(e.id)};render()">Ändern</button>${e.bib ? `<button class="btn" title="nochmal erfassen" ${tapAttr} onclick="record(${ja(e.bib)})">↻</button>` : ''}</div>`).join('') || '<span class="mut">Noch nichts.</span>'}</div></div>`;
+  <h3>${lab} erfasst · ${esc(stages()[st])} · ${D.length}</h3><div class="card">${D.map(e => `<div class="row${e.id === sl ? ' slide' : ''}"><span class="plate${par(e.bib)}">${esc(e.bib) || '?'}</span><span style="flex:1;min-width:0">${esc(nm(e.bib))}${cnt[e.bib] > 1 ? ' <b class="warn">⚠ ' + cnt[e.bib] + '×</b>' : ''}</span><span class="m">${fT(T(e))}</span>${e.bib ? `<button class="again" ${tapAttr} onclick="again(${ja(e.bib)})">Nochmal erfassen</button>` : ''}</div>`).join('') || '<span class="mut">Noch nichts.</span>'}</div></div>`;
 }
 
 /* ---------- Liste & Bearbeiten ---------- */
@@ -256,7 +277,7 @@ function viewClock() {
     ${lat.length ? `<div class="mut">Gemessene Kameraverzögerung: ${lat.map(([k, v]) => esc(nameOf(k)) + ' ' + v.v + ' ms').join(', ')}</div>` : ''}
     ${Object.keys(S.ver).length ? `<div class="mut">Softwareversionen: ${Object.entries(S.ver).map(([k, v]) => esc(nameOf(k)) + ' ' + (v ? (v === APP_VERSION ? '✓ ' : '<span class="warn">⚠ </span>') + esc(v) : '<span class="warn">⚠ unbekannt</span>')).join(' · ')}</div>` : ''}
     <div class="btnrow"><button class="btn p" onclick="showTimeQR()">QR zeigen</button><button class="btn p" onclick="scanTime()">QR scannen</button></div></div>
-  <h3>2 · Daten übertragen</h3><div class="card"><div class="mut">Ein Gerät sendet, das andere empfängt mit der Kamera. Einträge werden per ID zusammengeführt, nichts wird doppelt. Tipp: <b>nach dem Rennen zuerst die Uhren abgleichen, dann die Daten übertragen.</b></div>
+  <h3>2 · Daten übertragen</h3><div class="card"><div class="mut">Ein Gerät sendet, das andere empfängt mit der Kamera. Einträge werden per ID zusammengeführt, nichts wird doppelt. <b>Fahrer &amp; Stages sind danach auf dem sendenden und dem empfangenden Gerät gesperrt.</b> Tipp: <b>nach dem Rennen zuerst die Uhren abgleichen, dann die Daten übertragen.</b></div>
   <div class="btnrow"><button class="btn p" onclick="sendData('all')">Alle Daten senden</button><button class="btn" onclick="sendData('riders')">Nur Fahrer & Stages senden</button></div>
   <div class="btnrow"><button class="btn p" onclick="receiveData()">QR-Daten empfangen</button></div></div>
   <h3>So geht der Uhrabgleich</h3><div class="card"><ol class="steps">
@@ -281,31 +302,47 @@ function syncManual() {
 }
 
 /* ---------- Fahrer ---------- */
+function lockMsg() { toast('🔒 Gesperrt: Fahrer & Stages wurden mit einem anderen Gerät abgeglichen'); }
+function lockBanner() {
+  const l = S.cfg.lock; if (!l) return '';
+  return `<div class="card lockcard"><b>🔒 Fahrer &amp; Stages sind gesperrt</b><div class="mut">Sie wurden ${l.how === 'send' ? 'an ein anderes Gerät gesendet' : 'von ' + (l.who ? esc(l.who) : 'einem anderen Gerät') + ' empfangen'} (${fT(l.at).slice(0, 5)} Uhr) und lassen sich nicht mehr ändern. So bleiben alle Geräte garantiert identisch.</div></div>`;
+}
 function viewRiders() {
-  const R = Object.keys(S.riders).sort(cmpB);
+  const R = Object.keys(S.riders).sort(cmpB), L = locked();
+  const list = `<div class="mut">${R.length} Fahrer:innen</div><div class="card">${R.map(k => `<div class="row"><span><b class="m">${esc(k)}</b> ${esc(S.riders[k])}</span>${L ? '' : `<button class="btn d" onclick="delR(${ja(k)})">✕</button>`}</div>`).join('') || '<span class="mut">Noch leer.</span>'}</div>`;
+  if (L) return `<div class="card"><div class="btnrow"><button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="tab='clock';render()">Zum Geräteabgleich</button></div></div>${list}`;
   return `<div class="card"><b>Import / Export</b>
   <div class="mut">CSV- oder Textdatei, eine Zeile pro Fahrer:in, z. B. „Startnummer;Name“ oder „Nr;Vorname;Nachname“ (Kopfzeile wird erkannt). Aus Excel: „Speichern unter → CSV (Trennzeichen-getrennt)“.</div>
   <label><input type="checkbox" id="rrep" style="width:auto"> bestehende Liste ersetzen (statt ergänzen)</label>
   <div class="btnrow"><label class="btn p">Datei importieren<input type="file" accept=".csv,.txt,text/csv,text/plain" onchange="importRidersFile(this)" hidden></label>
-  <button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="tab='clock';render()">Per QR senden → Abgleich</button></div></div>
+  <button class="btn" onclick="exportRiders()">Als CSV exportieren</button><button class="btn" onclick="tab='clock';render()">Per QR senden → Geräteabgleich</button></div></div>
   <div class="card"><b>Fahrer:in hinzufügen</b><div style="display:flex;gap:8px;margin-top:8px"><input id="rn" placeholder="Nr." inputmode="numeric" style="width:90px"><input id="rm" placeholder="Name"><button class="btn p" onclick="addR()">+</button></div></div>
   <details class="card"><summary><b>Liste einfügen</b></summary><div class="mut">Eine Zeile pro Fahrer:in, z. B. „12 Max Muster“ oder „12;Max Muster“ (aus Excel kopieren geht auch).</div><textarea id="rb" placeholder="12 Max Muster"></textarea><button class="btn" style="margin-top:8px" onclick="applyRiders(parseRiders($('#rb').value), $('#rrep').checked)">Übernehmen</button></details>
-  <div class="mut">${R.length} Fahrer:innen</div><div class="card">${R.map(k => `<div class="row"><span><b class="m">${esc(k)}</b> ${esc(S.riders[k])}</span><button class="btn d" onclick="delR(${ja(k)})">✕</button></div>`).join('') || '<span class="mut">Noch leer.</span>'}</div>
-  ${R.length ? `<button class="btn d" onclick="if(armed('rall','Nochmal tippen: ALLE Fahrer:innen löschen')){S.riders={};save();render()}">Alle Fahrer:innen löschen</button>` : ''}`;
+  ${list}
+  ${R.length ? `<button class="btn d" onclick="if(armed('rall','Nochmal tippen: ALLE Fahrer:innen löschen')){delAllR()}">Alle Fahrer:innen löschen</button>` : ''}`;
 }
 function addR() {
+  if (locked()) { lockMsg(); return; }
   const k = $('#rn').value.trim().replace(/[^\w-]/g, ''), n = $('#rm').value.trim();
   if (!k) return; S.riders[k] = n; save(); render();
 }
-function delR(k) { delete S.riders[k]; save(); render(); }
+function delR(k) { if (locked()) { lockMsg(); return; } delete S.riders[k]; save(); render(); }
+function delAllR() { if (locked()) { lockMsg(); return; } S.riders = {}; save(); render(); }
 
 /* ---------- Stages ---------- */
 function viewStages() {
-  return `<div class="mut">Jede Stage hat einen Namen und eine Beschreibung, z. B. Länge, Höhenmeter oder Besonderheiten. Alle Geräte sollten dieselbe Stage-Reihenfolge haben (per „Fahrer & Stages senden“ verteilen).</div>${stages().map((s, i) => `<div class="card"><label>Stage ${i + 1} – Name</label><input value="${esc(s)}" onchange="S.cfg.stages[${i}]=this.value.trim()||S.cfg.stages[${i}];save()"><label>Beschreibung</label><textarea onchange="S.cfg.sdesc[${i}]=this.value.trim();save()">${esc(sd(i))}</textarea></div>`).join('')}
-  <div style="display:flex;gap:8px"><button class="btn p" onclick="addStage()">+ Stage hinzufügen</button><button class="btn d" onclick="delStage()">Letzte Stage entfernen</button></div>`;
+  const L = locked();
+  return (L ? '' : `<div class="mut">Jede Stage hat einen Namen und eine Beschreibung, z. B. Länge, Höhenmeter oder Besonderheiten. Alle Geräte müssen dieselbe Stage-Reihenfolge haben (per „Geräteabgleich → Fahrer & Stages senden“ verteilen). Danach sind Fahrer &amp; Stages gesperrt.</div>`)
+    + stages().map((s, i) => L
+      ? `<div class="card"><b>Stage ${i + 1} – ${esc(s)}</b>${sd(i) ? `<div class="sdesc">${esc(sd(i))}</div>` : ''}</div>`
+      : `<div class="card"><label>Stage ${i + 1} – Name</label><input value="${esc(s)}" onchange="setStage(${i}, this.value)"><label>Beschreibung</label><textarea onchange="setStageDesc(${i}, this.value)">${esc(sd(i))}</textarea></div>`).join('')
+    + (L ? '' : `<div style="display:flex;gap:8px"><button class="btn p" onclick="addStage()">+ Stage hinzufügen</button><button class="btn d" onclick="delStage()">Letzte Stage entfernen</button></div>`);
 }
-function addStage() { S.cfg.stages.push('Stage ' + (S.cfg.stages.length + 1)); save(); render(); }
+function setStage(i, v) { if (locked()) { lockMsg(); return; } S.cfg.stages[i] = v.trim() || S.cfg.stages[i]; save(); }
+function setStageDesc(i, v) { if (locked()) { lockMsg(); return; } S.cfg.sdesc[i] = v.trim(); save(); }
+function addStage() { if (locked()) { lockMsg(); return; } S.cfg.stages.push('Stage ' + (S.cfg.stages.length + 1)); save(); render(); }
 function delStage() {
+  if (locked()) { lockMsg(); return; }
   const n = S.cfg.stages.length - 1;
   if (n < 1) { toast('Mindestens eine Stage nötig'); return; }
   if (Object.values(S.e).some(e => e.stage === n)) { toast('Es gibt schon Einträge in dieser Stage'); return; }
@@ -316,13 +353,13 @@ function delStage() {
 
 /* ---------- Daten ---------- */
 function viewData() {
-  return `<div class="card hint"><div class="mut">QR-Übertragung (Uhr und Daten) findest du gesammelt unter „Mehr → Abgleich“.</div><div class="btnrow"><button class="btn" onclick="tab='clock';render()">Zum Abgleich</button></div></div>
-  ${driveCard()}<h3>Backup-Datei</h3><div class="card"><div class="mut">Sichert alles (Einträge, Fahrer, Uhrabgleich) als Datei, z. B. per Messenger oder AirDrop. Eine Backup-Datei eines anderen Geräts wird beim Import zusammengeführt.</div>
+  return `<div class="card hint"><div class="mut">QR-Übertragung (Uhr und Daten) findest du gesammelt unter „Mehr → Geräteabgleich“.</div><div class="btnrow"><button class="btn" onclick="tab='clock';render()">Zum Geräteabgleich</button></div></div>
+  ${sendCard()}<h3>Backup-Datei</h3><div class="card"><div class="mut">Sichert alles (Einträge, Fahrer, Uhrabgleich) als Datei, z. B. per Messenger oder AirDrop. Eine Backup-Datei eines anderen Geräts wird beim Import zusammengeführt.</div>
   <div class="btnrow"><button class="btn" onclick="exportBackup()">Backup teilen / speichern</button><label class="btn">Datei importieren<input type="file" accept=".json,application/json" onchange="importBackupFile(this)" hidden></label></div></div>
   <h3>Export</h3><div class="card"><div class="btnrow"><button class="btn" onclick="exportResults()">Ergebnisse (CSV)</button><button class="btn" onclick="exportEntries()">Alle Einträge (CSV)</button><button class="btn" onclick="exportRiders()">Teilnehmer (CSV)</button></div></div>
   <h3>Papier-Rückfall</h3><div class="card"><button class="btn" onclick="window.print()">Papierliste drucken</button></div>
   <details class="card"><summary><b>JSON einfügen (Notlösung)</b></summary><textarea id="imp" placeholder="JSON einfügen"></textarea><button class="btn p" style="margin-top:8px" onclick="try{importPayload(JSON.parse($('#imp').value))}catch(e){toast('Kein gültiges JSON: '+e.message)}">Importieren & zusammenführen</button></details>
-  <div class="sheet"><h2>MTB Zeitmessung – Papierliste</h2><table style="width:100%"><tr><th>Typ (S/Z)</th><th>Stage</th><th>Startnr.</th><th>Uhrzeit</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(30)}</table></div>`;
+  <div class="sheet"><h2>WATCH THE GATE – Papierliste</h2><table style="width:100%"><tr><th>Typ (S/Z)</th><th>Stage</th><th>Startnr.</th><th>Uhrzeit</th></tr>${'<tr><td></td><td></td><td></td><td></td></tr>'.repeat(30)}</table></div>`;
 }
 
 /* ---------- Setup ---------- */
@@ -337,7 +374,7 @@ function viewSet() {
   <div class="row"><span>Bildschirm anlassen möglich</span><span>${'wakeLock' in navigator ? '✓' : `<span class="warn">nein${isIOS ? ' – iOS: Einstellungen → Anzeige → Automatische Sperre → Nie' : ''}</span>`}</span></div>
   <div class="row"><span>Einträge / Fahrer:innen</span><span>${Object.keys(S.e).length} / ${Object.keys(S.riders).length}</span></div>
   <div class="row"><span>Version</span><span class="m">${APP_VERSION}</span></div></div>
-  <h3>Zurücksetzen</h3><div class="card"><div class="mut">Vorher ein Backup machen („Daten“).</div><div class="btnrow">
+  ${S.cfg.lock ? `<h3>Fahrer &amp; Stages entsperren</h3><div class="card"><div class="mut">Nur im Notfall, z. B. bei einem Tippfehler im Namen. Danach Fahrer &amp; Stages auf ALLEN Geräten neu abgleichen, sonst weichen die Daten ab.</div><div class="btnrow"><button class="btn d" onclick="if(armed('unlock','Nochmal tippen: Sperre aufheben')){S.cfg.lock=null;save();render()}">Sperre aufheben</button></div></div>` : ''}<h3>Zurücksetzen</h3><div class="card"><div class="mut">Vorher ein Backup machen („Daten“).</div><div class="btnrow">
   <button class="btn d" onclick="if(armed('wipe','Nochmal tippen: ALLE Einträge löschen')){S.e={};save();render()}">Alle Einträge löschen</button>
   <button class="btn d" onclick="if(armed('reset','Nochmal tippen: ALLES löschen (Einträge, Fahrer, Uhr)')){localStorage.removeItem(KEY);location.reload()}">Alles zurücksetzen</button></div></div>`;
 }
@@ -345,7 +382,7 @@ function viewSet() {
 /* ---------- Rahmen ---------- */
 function render() {
   const tabs = [['cap', 'Erfassen'], ['res', 'Ergebnisse']],
-    more = [['clock', 'Abgleich'], ['race', 'Renndaten'], ['data', 'Daten'], ['set', 'Setup']];
+    more = [['clock', 'Geräteabgleich'], ['race', 'Fahrer &amp; Stages'], ['data', 'Daten'], ['set', 'Setup']];
   const bt = ([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';editId=null;menu=false;render()">${l}</button>`, mo = more.find(m => m[0] === tab);
   $('#nav').innerHTML = (updReg ? `<button class="upd" onclick="applyUpdate()">Neue Version verfügbar – jetzt laden</button>` : '')
     + tabs.map(bt).join('') + `<button class="${mo ? 'on' : ''}" onclick="menu=!menu;render()">${menu ? '✕' : '⋯'} ${mo ? mo[1] : 'Mehr'}</button>`

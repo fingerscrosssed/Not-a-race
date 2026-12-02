@@ -76,6 +76,7 @@ function parseRiders(text) {
 }
 
 function applyRiders(res, replace) {
+  if (locked()) { lockMsg(); return; }
   if (!res.list.length) { toast('Keine Fahrer:innen erkannt'); return; }
   if (replace) S.riders = {};
   let neu = 0, chg = 0;
@@ -135,7 +136,7 @@ function exportEntries() { saveFile(`eintraege_${stamp()}.csv`, entriesCsv(), 't
 
 /* ---------- Backup ---------- */
 function exportBackup() {
-  saveFile(`mtb-backup_${S.cfg.dev.replace(/[^\w-]+/g, '_')}_${stamp()}.json`, JSON.stringify(payload('all')), 'application/json');
+  saveFile(`WATCH-THE-GATE_backup_${S.cfg.dev.replace(/[^\w-]+/g, '_')}_${stamp()}.json`, JSON.stringify(payload('all')), 'application/json');
 }
 async function importBackupFile(input) {
   const t = await readText(input);
@@ -145,6 +146,7 @@ async function importBackupFile(input) {
 function importPayload(j) {
   const r = merge(j);
   const w = j.app === APP_VERSION ? '' : ` · ⚠ andere App-Version (${j.app || 'unbekannt'} statt ${APP_VERSION})`;
-  toast(`${r.n} neue, ${r.u} aktualisierte Einträge · ${r.r} Fahrer:innen${w}`);
+  const hold = r.held ? ' · ⚠ Fahrer & Stages weichen ab und wurden NICHT übernommen (gesperrt)' : '', lk = r.locked ? ' · 🔒 Fahrer & Stages sind jetzt gesperrt' : '';
+  toast(`${r.n} neue, ${r.u} aktualisierte Einträge · ${r.r} Fahrer:innen${w}${lk}${hold}`);
   render();
 }

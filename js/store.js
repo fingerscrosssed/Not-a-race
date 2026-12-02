@@ -1,6 +1,6 @@
 'use strict';
-/* MTB Zeitmessung – Zustand, Persistenz, Formatierung, Zusammenführen */
-const APP_VERSION = '0.3.0';
+/* WATCH THE GATE – Zustand, Persistenz, Formatierung, Zusammenführen */
+const APP_VERSION = '0.5.1';
 const KEY = 'mtbzeit2';
 
 const $ = s => document.querySelector(s);
@@ -19,7 +19,6 @@ function freshState() {
       la: 0,         // beim letzten Abgleich angewandte Latenzkorrektur (ms)
       giver: false,  // hat schon als Zeitgeber QR gezeigt
       ok: {},        // Einrichtung: bestätigte Schritte
-      drive: { url: '', secret: '', folder: '', folderRaw: '', auto: true, last: 0, sig: '', err: '' },
       wake: true, sound: true, chunk: 300, speed: 350, hideHint: false
     },
     riders: {},  // Startnummer -> Name
@@ -77,14 +76,27 @@ function payload(what) {
 
 /* Führt Daten eines anderen Geräts ein. Einträge per ID; höhere Version gewinnt, bei gleicher die jüngere Änderung.
    Abgleichpunkte gehören dem jeweiligen Gerät, deshalb gewinnt dort die höhere Versionsnummer. */
+const locked = () => !!S.cfg.lock;
+/* Sobald Fahrer & Stages mit einem anderen Gerät abgeglichen sind (gesendet oder empfangen), sind sie gesperrt. */
+function lockRace(how, who) {
+  if (S.cfg.lock || !Object.keys(S.riders).length) return false;
+  S.cfg.lock = { at: Date.now(), how, who: who || '' }; save(); return true;
+}
+function raceDiffers(inc) {
+  const st = inc.stages || [], sd = inc.sdesc || [], rd = inc.riders || {};
+  if (st.length && JSON.stringify(st) !== JSON.stringify(S.cfg.stages)) return true;
+  if (sd.some((d, i) => d && d !== (S.cfg.sdesc[i] || ''))) return true;
+  return Object.keys(rd).some(k => !(k in S.riders) || (rd[k] && rd[k] !== S.riders[k]));
+}
 function merge(inc) {
-  if (!inc || inc.k !== 'mtb') throw new Error('Keine Daten der MTB-Zeitmessung');
+  if (!inc || inc.k !== 'mtb') throw new Error('Keine Daten von WATCH THE GATE');
   let n = 0, u = 0, r = 0;
-  (inc.stages || []).forEach((s, i) => {
+  const wasLocked = locked(), held = wasLocked && raceDiffers(inc), hasRace = Object.keys(inc.riders || {}).length > 0;
+  if (!wasLocked) (inc.stages || []).forEach((s, i) => {
     if (i >= S.cfg.stages.length) S.cfg.stages.push(s);
     if (inc.sdesc && inc.sdesc[i] && !S.cfg.sdesc[i]) S.cfg.sdesc[i] = inc.sdesc[i];
   });
-  for (const k in inc.riders || {}) {
+  if (!wasLocked) for (const k in inc.riders || {}) {
     const v = inc.riders[k];
     if (!(k in S.riders)) { S.riders[k] = v; r++; }
     else if (v && S.riders[k] !== v && (inc.what === 'riders' || !S.riders[k])) { S.riders[k] = v; r++; }
@@ -105,6 +117,7 @@ function merge(inc) {
     if (w === a) u++;
     S.e[id] = Object.assign({}, w, { hist: [...m.values()].sort((x, y) => x.v - y.v) });
   }
+  const nowLocked = !wasLocked && hasRace && lockRace('recv', nameOf(inc.from));
   save();
-  return { n, u, r };
+  return { n, u, r, held, locked: nowLocked };
 }

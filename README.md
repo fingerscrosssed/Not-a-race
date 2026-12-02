@@ -1,62 +1,62 @@
-# MTB Zeitmessung (PWA)
+# WATCH THE GATE
 
-Zeitmessung für MTB-Rennen mit getrennten Start- und Zielgeräten. Läuft als Web-App ohne App Store
-auf Android und iOS, nach der Installation komplett offline.
+Race-Zeitmessung mit getrennten Start- und Zielgeräten – der Name stammt vom Startkommando im BMX-Rennen.
+Läuft als Web-App (PWA) ohne App Store auf Android und iOS und nach der Installation komplett offline.
 
 ## Veröffentlichen (einmalig, kostenlos)
 
-Die App muss über **https** erreichbar sein (sonst gehen Kamera und Offline-Modus nicht).
+Die App muss über **https** erreichbar sein (sonst gehen Kamera und Offline-Modus nicht). Der Inhalt dieses
+Ordners (`index.html`, `js/`, `css/`, `lib/`, `icons/`, `sw.js`, `manifest.webmanifest`) gehört direkt in die oberste Ebene.
 
-**Variante A – Netlify Drop (am einfachsten):**
-1. <https://app.netlify.com/drop> öffnen (kostenloses Konto).
-2. Den Ordner `app` in das Fenster ziehen. Fertig, man bekommt eine Adresse wie `https://xyz.netlify.app`.
-
-**Variante B – GitHub Pages:** Inhalt von `app` in ein Repository legen, unter
-*Settings → Pages* den Branch auswählen.
+**GitHub Pages:** Inhalt in ein Repository hochladen, unter *Settings → Pages* den Branch `main` und den Ordner
+`/ (root)` auswählen. **Netlify Drop:** <https://app.netlify.com/drop>, den Ordner ins Fenster ziehen.
 
 Auf dem Server liegt nur der Programmcode. Fahrernamen und Zeiten bleiben auf den Geräten.
 
 ## Installieren (auf jedem Gerät, ein paar Tage vor dem Event)
 
-- **iPhone:** Adresse in **Safari** öffnen → Teilen-Symbol → „Zum Home-Bildschirm“.
+- **iPhone:** Adresse in **Safari** öffnen → Teilen-Symbol → „Zum Home-Bildschirm“ (Name „WATCH THE GATE“ wird vorgeschlagen).
 - **Android:** Adresse in **Chrome** öffnen → Menü ⋮ → „App installieren“.
 
-Danach nur noch über das neue Symbol starten. Wichtig: Die installierte App hat **eigene Daten**,
-getrennt vom Browser-Tab.
+Danach nur noch über das neue Symbol starten. Wichtig: Die installierte App hat **eigene Daten**, getrennt vom
+Browser-Tab. Eine früher installierte Version behält ihren alten Namen und ihr altes Symbol: vorher ein Backup
+machen (*Mehr → Daten → Backup teilen*), Symbol löschen und neu hinzufügen.
 
 ## Ablauf am Renntag
 
-1. **Fahrerliste:** auf einem Gerät importieren (*Mehr → Renndaten → Datei importieren*, CSV aus Excel)
-   und per *„Abgleich → Nur Fahrer & Stages senden“* an die anderen Geräte verteilen.
-2. **Uhren abgleichen:** Ein Gerät (am besten ein drittes der Rennleitung) ist Zeitgeber:
-   *Mehr → Abgleich → QR zeigen*. Die anderen: *Mehr → Abgleich → QR scannen*. Optional die Kameraverzögerung messen
-   (Schritt 3 in der App).
+1. **Fahrer & Stages:** auf einem Gerät unter *Mehr → Fahrer & Stages* anlegen oder die CSV aus Excel importieren und per
+   *Mehr → Geräteabgleich → Nur Fahrer & Stages senden* an die anderen Geräte verteilen. **Danach sind Fahrer & Stages auf
+   dem sendenden und dem empfangenden Gerät gesperrt**, damit alle Geräte garantiert dieselben Daten haben. Nur im Notfall
+   lässt sich das unter *Mehr → Setup → Sperre aufheben* lösen; danach auf allen Geräten neu abgleichen.
+2. **Uhren und Renndaten abgleichen:** Ein Gerät (am besten ein drittes der Rennleitung) ist Zeitgeber:
+   *Mehr → Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*. Optional die Kameraverzögerung messen (Schritt 3 in der App).
 3. **Flugmodus an**, Bildschirm-Helligkeit hoch, Powerbank dabei.
 4. Erfassen: Gerät auf START bzw. ZIEL stellen, Stage wählen, Startnummer antippen.
-5. **Nach dem Rennen:** zuerst die **Uhren noch einmal abgleichen** (rechnet die Drift heraus),
-   dann *Mehr → Abgleich → Alle Daten senden / QR-Daten empfangen*. Danach *Ergebnisse → CSV*.
+5. **Nach dem Rennen:** zuerst die **Uhren noch einmal abgleichen** (rechnet die Drift heraus), dann
+   *Mehr → Geräteabgleich → Alle Daten senden / QR-Daten empfangen*. Danach *Ergebnisse → CSV*.
 
-Rückfallebenen: Backup-Datei (*Daten → Backup teilen*), manueller Uhrabgleich, gedruckte Papierliste.
+Rückfallebenen: Backup-Datei (*Mehr → Daten → Backup teilen*), manueller Uhrabgleich, gedruckte Papierliste.
 
-## Drive-Upload (optional)
+## Ergebnisse verschicken (bei Internet)
 
-Ergebnisse, Einträge und Backup können automatisch in einen Google-Drive-Ordner hochgeladen werden, sobald ein
-Gerät Internet hat. Dafür braucht es einmalig ein kleines Apps-Script (`drive-upload.gs`, steht auch in der App
-unter *Mehr → Daten → Drive-Upload*): Neues Projekt auf script.google.com → Code einfügen → `SECRET` ändern →
-*Bereitstellen → Web-App* (Ausführen als: Ich, Zugriff: Jeder) → URL kopieren. In der App URL, Geheimnis und den
-Link zum Drive-Ordner eintragen. Im Ordner entsteht ein Unterordner mit dem Gerätenamen (`ergebnisse.csv`,
-`eintraege.csv`, `backup.json`, bei jedem Upload aktualisiert; Drive speichert frühere Versionen).
-Wichtig: Der Upload funktioniert nur in der gehosteten App (z. B. GitHub Pages), nicht in der Vorschau in Claude.
+Unter *Mehr → Daten → Ergebnisse senden*, ohne Konto und ohne Server:
+
+- **Teilen …** öffnet den Teilen-Dialog des Handys (WhatsApp, Mail, AirDrop, …) mit Backup-Datei und Ergebnis-CSV im Anhang.
+- **WhatsApp / SMS / E-Mail** schicken die Rangliste direkt als Textnachricht. Empfänger-Nummer bzw. -Adresse lassen
+  sich hinterlegen, sonst wählst du den Kontakt beim Senden.
+- Sobald das Gerät wieder Internet hat und es Neues gibt, erscheint eine Erinnerung. Gesendet wird immer mit einem Tipp.
+- Die Backup-Datei lässt sich auf jedem Gerät unter *Mehr → Daten → Datei importieren* einlesen und wird zusammengeführt.
+
+Die Daten dürfen öffentlich sein, es wird nichts geheim gehalten.
 
 ## Vor dem Event testen (Checkliste)
 
-- [ ] Beim Uhrabgleich erscheint keine Warnung „Softwareversionen passen nicht zusammen“
-- [ ] Drive-Upload: „Speichern & jetzt hochladen“ testen, Unterordner mit Gerätename erscheint im Ordner
-
 - [ ] Auf allen Geräten installiert, App startet im **Flugmodus**
+- [ ] Beim Uhrabgleich erscheint keine Warnung „Softwareversionen passen nicht zusammen“
 - [ ] Kamera-Zugriff erlaubt, Zeit-QR wird gescannt (iPhone ↔ Android in beide Richtungen)
 - [ ] Datenübertragung per QR klappt (sonst bei der Übertragung „grob“ / „langsam“ wählen)
 - [ ] Bildschirm bleibt im Erfassen-Tab an (iOS sonst: Einstellungen → Anzeige → Automatische Sperre → Nie)
+- [ ] „Teilen …“ testen: Backup + CSV kommen im gewünschten Messenger an
 - [ ] Probelauf: 3 Fahrer:innen Start → Ziel, Ergebnis prüfen
 
 ## Genauigkeit
@@ -66,7 +66,7 @@ Wichtig: Der Upload funktioniert nur in der gehosteten App (z. B. GitHub Pages),
   Die Reaktionszeit der Person, die tippt (±0,1–0,2 s), bleibt die größte Fehlerquelle.
 - Ein konstanter Versatz zwischen Start- und Zielgerät verschiebt alle Fahrer:innen gleich. Die
   **Reihenfolge** bleibt also auch bei kleinem Sync-Fehler fair.
-- Springt die Systemuhr (z. B. Netzzeit bei Empfang), wird das erkannt und ausgeglichen (*Abgleich*-Tab).
+- Springt die Systemuhr (z. B. Netzzeit bei Empfang), wird das erkannt und ausgeglichen (*Geräteabgleich*).
 
 ## Updates
 
@@ -82,6 +82,7 @@ erst nach Tipp darauf, nie von selbst mitten im Rennen.
 | `js/clock.js` | Zeitbasis, Abgleichpunkte mit Drift-Interpolation, Erkennung von Uhrsprüngen, Zeitstempel beim Berühren |
 | `js/qr.js` | Base45, QR zeichnen/scannen, Uhrabgleich, Datenübertragung als QR-Serie |
 | `js/io.js` | Teilnehmer-Import/-Export, CSV-Exporte, Backup |
+| `js/send.js` | Ergebnisse verschicken (Teilen, WhatsApp, SMS, E-Mail) |
 | `js/app.js` | Oberfläche |
 | `sw.js` | Offline-Cache |
 | `lib/` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) |

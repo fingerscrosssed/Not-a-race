@@ -133,7 +133,7 @@ function showTimeQR() {
   openOverlay('tqr', `<div class="ovh"><b>Zeit-QR · ${esc(S.cfg.dev)}</b><button class="btn" onclick="closeOverlay();render()">Schließen</button></div>
     <canvas id="qrc" class="qr"></canvas><div class="clock big c" id="qrt"></div>
     <div class="mut c">${l ? 'folgt ' + esc(nameOf(l.src)) : 'Dieses Gerät ist Zeitgeber'}</div>
-    <div class="sdesc">Anderes Gerät: „Mehr → Abgleich → QR scannen“ und die Kamera ca. 2 s ruhig auf diesen Code halten. Bildschirm hell stellen.</div>
+    <div class="sdesc">Anderes Gerät: „Mehr → Geräteabgleich → QR scannen“ und die Kamera ca. 2 s ruhig auf diesen Code halten. Bildschirm hell stellen.</div>
     <div class="c"><button class="btn" onclick="closeOverlay();scanTime()">Stattdessen scannen</button></div>`);
   const cv = $('#qrc');
   const loop = () => {
@@ -216,13 +216,14 @@ function applySync() {
    Bild: MD/<übertragung>/<index>/<anzahl>/<Z|P>/<daten45>/X   (Z = deflate-komprimiert, P = roh) */
 let sendTimer = null;
 async function sendData(what) {
+  if (lockRace('send')) toast('🔒 Fahrer & Stages sind jetzt gesperrt');
   let bytes = new TextEncoder().encode(JSON.stringify(payload(what))), f = 'P';
   try { if ('CompressionStream' in window) { const z = await zip(bytes); if (z.length < bytes.length) { bytes = z; f = 'Z'; } } } catch (e) { f = 'P'; }
   const x = rid(4), cs = S.cfg.chunk, n = Math.max(1, Math.ceil(bytes.length / cs)), frames = [];
   for (let i = 0; i < n; i++) frames.push(['MD', x, i, n, f, b45enc(bytes.subarray(i * cs, (i + 1) * cs)), 'X'].join('/'));
   openOverlay('send', `<div class="ovh"><b>${what === 'riders' ? 'Fahrer & Stages senden' : 'Alle Daten senden'}</b><button class="btn" onclick="closeOverlay();render()">Fertig</button></div>
     <canvas id="qrc" class="qr"></canvas><div class="c big m" id="sfr"></div>
-    <div class="sdesc">Anderes Gerät: „Mehr → Abgleich → QR-Daten empfangen“ und die Kamera ruhig auf die wechselnden Codes halten, bis alle ${n} empfangen sind.</div>
+    <div class="sdesc">Anderes Gerät: „Mehr → Geräteabgleich → QR-Daten empfangen“ und die Kamera ruhig auf die wechselnden Codes halten, bis alle ${n} empfangen sind.</div>
     <div class="btnrow" style="justify-content:center">
       <button class="btn" onclick="setSend('speed',${ja(what)})">Tempo: ${{ 600: 'langsam', 350: 'normal', 200: 'schnell' }[S.cfg.speed] || S.cfg.speed}</button>
       <button class="btn" onclick="setSend('chunk',${ja(what)})">Codes: ${{ 150: 'grob', 300: 'mittel', 500: 'fein' }[S.cfg.chunk] || S.cfg.chunk}</button>
