@@ -24,16 +24,15 @@ machen (*Geräteabgleich → Daten → Backup teilen*), Symbol löschen und neu 
 
 ## Ablauf am Renntag
 
-1. **Fahrer & Stages** (mit Geschlecht M/W pro Fahrer:in; die Ergebnisse werden dann getrennt nach Frauen und Männern angezeigt, auch in CSV und Ergebnistext; in der Import-CSV z. B. Spalte „Geschlecht“ mit m/w): auf einem Gerät unter *Mehr → Fahrer & Stages* anlegen oder die CSV aus Excel importieren und per
-   *Geräteabgleich → Nur Fahrer & Stages senden* an die anderen Geräte verteilen. **Danach sind Fahrer & Stages auf
-   dem sendenden und dem empfangenden Gerät gesperrt**, damit alle Geräte garantiert dieselben Daten haben. Nur im Notfall
+0. **Rollen:** Es gibt genau eine **Rennleitung** (gibt Stages und Fahrerliste vor, ist Zeitbasis und sammelt die Ergebnisse). Alle anderen Geräte sind **Zeitstopper**. Die Rolle wird in der Einrichtung gewählt (später unter *Mehr → Setup*).
+1. **Fahrer & Stages** (mit Geschlecht M/W pro Fahrer:in; die Ergebnisse werden dann getrennt nach Frauen und Männern angezeigt, auch in CSV und Ergebnistext; in der Import-CSV z. B. Spalte „Geschlecht“ mit m/w): nur der **Rennleitung** legt sie unter *Mehr → Fahrer & Stages* an (oder importiert die CSV aus Excel) und gibt sie beim Abgleich an die Zeitstopper weiter. **Danach sind Fahrer & Stages auf der Rennleitung und den Zeitstoppern gesperrt**, damit alle Geräte garantiert dieselben Daten haben. Nur im Notfall
    lässt sich das unter *Mehr → Setup → Sperre aufheben* lösen; danach auf allen Geräten neu abgleichen.
-**Kurzweg:** *Geräteabgleich → Alles abgleichen* führt zwei Geräte in einem Durchgang durch Uhrabgleich und Datenaustausch in beide Richtungen (Gerät A beginnt, Gerät B folgt). Die genaue Uhrzeit ist egal: Ein gemeinsamer Fehler beider Geräte verschiebt alle Fahrzeiten gleich und ändert die Abstände zwischen den Fahrer:innen nicht. Wichtig ist der zweite Abgleich nach dem Rennen, damit die Gangabweichung der Uhren herausgerechnet wird. Die Einzelschritte gibt es weiterhin separat.
+**Kurzweg:** *Geräteabgleich → Alles abgleichen* führt die Rennleitung und einen Zeitstopper in einem Durchgang durch Uhrabgleich und Datenaustausch in beide Richtungen (die Rennleitung beginnt). Bei mehreren Zeitstoppern nacheinander mit jedem wiederholen. Die genaue Uhrzeit ist egal: Ein gemeinsamer Fehler beider Geräte verschiebt alle Fahrzeiten gleich und ändert die Abstände zwischen den Fahrer:innen nicht. Wichtig ist der zweite Abgleich nach dem Rennen, damit die Gangabweichung der Uhren herausgerechnet wird. Die Einzelschritte gibt es weiterhin separat.
 
-2. **Uhren und Renndaten abgleichen:** Ein Gerät (am besten ein drittes der Rennleitung) ist Zeitgeber:
-   *Geräteabgleich → QR zeigen*. Die anderen: *QR scannen*.
+2. **Uhren und Renndaten abgleichen:** Die Rennleitung ist Zeitgeber:
+   *Geräteabgleich → QR zeigen*. Die Zeitstopper: *QR scannen*.
 3. **Flugmodus an**, Bildschirm-Helligkeit hoch, Powerbank dabei.
-4. Erfassen: Gerät auf START bzw. ZIEL stellen, Stage wählen, Startnummer antippen.
+4. Erfassen: Stage wählen, dann START oder ZIEL für diese Stage wählen (pro Stage frei wählbar), Startnummer antippen.
 5. **Nach dem Rennen:** zuerst die **Uhren noch einmal abgleichen** (rechnet die Drift heraus), dann
    *Geräteabgleich → Alle Daten senden / QR-Daten empfangen*. Danach *Ergebnisse → CSV*.
 

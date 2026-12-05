@@ -2,7 +2,7 @@
    Bei jeder Änderung an der App VERSION erhöhen (und APP_VERSION in js/store.js), sonst sehen
    installierte Geräte die neue Version nicht. Ein Update wird erst nach Tipp auf
    „Neue Version verfügbar“ aktiv – nie mitten im Rennen von selbst. */
-const VERSION = 'mtbzeit-0.8.1';
+const VERSION = 'mtbzeit-0.9.8';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'lib/qrcode.js', 'lib/jsQR.js',
