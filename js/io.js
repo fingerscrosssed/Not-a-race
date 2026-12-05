@@ -79,7 +79,7 @@ function parseRiders(text) {
 }
 
 function applyRiders(res, replace) {
-  if (locked()) { lockMsg(); return; }
+  if (roRace()) { lockMsg(); return; }
   if (!res.list.length) { toast('Keine Fahrer:innen erkannt'); return; }
   if (replace) { S.riders = {}; S.rg = {}; }
   let neu = 0, chg = 0;
@@ -156,6 +156,7 @@ function importPayload(j) {
   const r = merge(j);
   const w = j.app === APP_VERSION ? '' : ` · ⚠ andere App-Version (${j.app || 'unbekannt'} statt ${APP_VERSION})`;
   const hold = r.held ? ' · ⚠ Fahrer & Stages weichen ab und wurden NICHT übernommen (gesperrt)' : '', lk = r.locked ? ' · 🔒 Fahrer & Stages sind jetzt gesperrt' : '';
-  toast(`${r.n} neue, ${r.u} aktualisierte Einträge · ${r.r} Fahrer:innen${w}${lk}${hold}`);
+  const skip = r.skipRace ? ' · Fahrer & Stages gibt nur die Rennleitung vor' : '';
+  toast(`${r.n} neue, ${r.u} aktualisierte Einträge · ${r.r} Fahrer:innen${w}${lk}${hold}${skip}`);
   render();
 }

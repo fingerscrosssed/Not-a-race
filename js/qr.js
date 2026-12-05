@@ -59,19 +59,20 @@ function stopScan() { if (scanSt) { scanSt.run = false; if (scanSt.stream) scanS
 const scanStatus = t => { const el = $('#scs'); if (el) el.innerHTML = t; };
 
 /* ---------- Alles abgleichen (geführter Ablauf) ----------
-   Beide Geräte gehen dieselben drei Schritte durch; Gerät A beginnt. Jeder Schritt nutzt die bestehenden QR-Funktionen. */
+   Die Rennleitung (H) und ein Zeitstopper (Z) gehen dieselben drei Schritte durch; die Rennleitung beginnt und gibt die Zeit vor.
+   Jeder Schritt nutzt die bestehenden QR-Funktionen. Bei mehreren Zeitstoppern läuft der Ablauf nacheinander mit jedem. */
 let pair = null;
 const PAIR = [
-  { t: 'Uhr abgleichen', A: ['Zeigt den Zeit-QR, das andere Gerät scannt ihn.', 'QR zeigen', 'showTimeQR()'], B: ['Scannt den Zeit-QR von Gerät A. Die Uhr wird automatisch angeglichen.', 'QR scannen', 'scanTime()'] },
-  { t: 'Daten von A nach B', A: ['Sendet alle Daten, Gerät B empfängt sie.', 'Daten senden', "sendData('all')"], B: ['Empfängt die Daten von Gerät A.', 'Daten empfangen', 'receiveData()'] },
-  { t: 'Daten von B nach A', A: ['Empfängt die Daten von Gerät B.', 'Daten empfangen', 'receiveData()'], B: ['Sendet alle Daten, Gerät A empfängt sie.', 'Daten senden', "sendData('all')"] }
+  { t: 'Uhr abgleichen', H: ['Zeigt den Zeit-QR, der Zeitstopper scannt ihn.', 'QR zeigen', 'showTimeQR()'], Z: ['Scannt den Zeit-QR der Rennleitung. Die Uhr wird automatisch angeglichen.', 'QR scannen', 'scanTime()'] },
+  { t: 'Daten von der Rennleitung zum Zeitstopper', H: ['Sendet alle Daten, der Zeitstopper empfängt sie (Stages und Fahrerliste kommen nur von der Rennleitung).', 'Daten senden', "sendData('all')"], Z: ['Empfängt Stages, Fahrerliste und Daten von der Rennleitung.', 'Daten empfangen', 'receiveData()'] },
+  { t: 'Daten vom Zeitstopper zur Rennleitung', H: ['Empfängt die Zeiten des Zeitstoppers.', 'Daten empfangen', 'receiveData()'], Z: ['Sendet die erfassten Zeiten an die Rennleitung.', 'Daten senden', "sendData('all')"] }
 ];
-function pairStart(role) { pair = { role, step: 0 }; pairIntro(); }
+function pairStart(role) { if (role === 'H' && !isHost()) { toast('Nur die Rennleitung kann hier starten'); return; } if (role === 'Z' && isHost()) { toast('Die Rennleitung startet als Rennleitung'); return; } pair = { role, step: 0 }; pairIntro(); }
 function pairIntro() {
   const st = PAIR[pair.step], a = st[pair.role];
   dialog(`<b>Alles abgleichen · Schritt ${pair.step + 1} von ${PAIR.length}</b>
-    <p><b>${st.t}</b></p><p>Dieses Gerät ist <b>Gerät ${pair.role}</b>. ${a[0]}</p>
-    <p class="mut">Erst auf „Los“ tippen, wenn das andere Gerät beim selben Schritt bereit ist.</p>
+    <p><b>${st.t}</b></p><p>Dieses Gerät ist <b>${pair.role === 'H' ? 'Rennleitung' : 'Zeitstopper'}</b>. ${a[0]}</p>
+    <p class="mut">Erst auf „Los“ tippen, wenn ${pair.role === 'H' ? 'der Zeitstopper' : 'die Rennleitung'} beim selben Schritt bereit ist.</p>
     <div class="btnrow"><button class="btn p" onclick="closeOverlay();${a[2]}">Los: ${a[1]}</button><button class="btn" onclick="pairSkip()">Überspringen</button><button class="btn" onclick="pairEnd()">Beenden</button></div>`);
 }
 function pairDone() {
@@ -244,7 +245,7 @@ function applySync() {
    Bild: MD/<übertragung>/<index>/<anzahl>/<Z|P>/<daten45>/X   (Z = deflate-komprimiert, P = roh) */
 let sendTimer = null;
 async function sendData(what) {
-  if (lockRace('send')) toast('🔒 Fahrer & Stages sind jetzt gesperrt');
+  if (isHost() && lockRace('send')) toast('🔒 Fahrer & Stages sind jetzt gesperrt');
   let bytes = new TextEncoder().encode(JSON.stringify(payload(what))), f = 'P';
   try { if ('CompressionStream' in window) { const z = await zip(bytes); if (z.length < bytes.length) { bytes = z; f = 'Z'; } } } catch (e) { f = 'P'; }
   const x = rid(4), cs = S.cfg.chunk, n = Math.max(1, Math.ceil(bytes.length / cs)), frames = [];
